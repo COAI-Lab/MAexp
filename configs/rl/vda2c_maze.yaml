@@ -1,0 +1,37 @@
+# Native MARLlib fit with the verified original env_v8 DWA.
+schema_version: 1
+experiment:
+  mode: train
+  name: vda2c_maze
+  seed: 4
+  output_dir: ../../runs/vda2c_maze
+environment_config: maze_env.yaml
+rl:
+  backend: marllib
+  algorithm: vda2c
+  init_checkpoint: ../../runs/taskexp_maze_all_31686_8gpu/checkpoint_epoch_0040.pt
+  resume: null
+  num_gpus: 1
+  num_workers: 4
+  num_gpus_per_worker: 0.25
+  num_envs_per_worker: 1
+  num_cpus_per_worker: 1
+  simulation_device: cuda
+  local_steps: 20
+  global_steps: 30
+  batch_episode: 2
+  rollout_fragment_length: 20
+  lr: 0.0001
+  gamma: 0.99
+  gae_lambda: 1.0
+  vf_loss_coeff: 1.0
+  entropy_coeff: 0.001
+  grad_clip: 40.0
+  mixer_embedding: 256
+  fit_map: true
+  region_threshold: 125.0
+  total_env_steps: 10000000
+  max_iterations: 9999999
+  evaluation_interval: 50
+  evaluation_episodes: 10
+  checkpoint_interval: 300

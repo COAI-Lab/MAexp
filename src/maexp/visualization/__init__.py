@@ -1,0 +1,1 @@
+"""Rendering from simulation snapshots."""

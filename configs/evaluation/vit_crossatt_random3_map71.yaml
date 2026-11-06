@@ -1,0 +1,90 @@
+# Basic settings follow ../../../yaml/random.yaml, using its map71..80 test split.
+# max_global_step=30 decisions * local_step=30 = 900 physical steps.
+# DWA uses original env_v8 scoring; this scene retains prediction_steps=5 (0.5s).
+# Vehicle/sensor settings follow the reference; obstacle_weight=100, A* disabled.
+schema_version: 1
+experiment:
+  name: vit_crossatt_random3_testset
+  seed: 4
+  output_dir: ../../runs/vit_crossatt_random3_testset
+environment:
+  scene: random3
+  map_root: ../../../map
+  map_name: map71
+  map_resolution: 1.0
+  dt: 0.1
+  max_steps: 900
+  collision_threshold: 0.75
+  use_all_points_collision: false
+  communication_range: 8000.0
+  termination_coverage: 0.95
+  reward:
+    new_area_weight: 0.3
+    overlap_weight: 0.01
+    time_weight: 1.0
+    normalization_area: 60.0
+    completion_bonus: 100.0
+    failure_penalty: 200.0
+agents:
+  count: 3
+  model: vehicle
+  initial_states: null
+  length: 1.5
+  width: 1.0
+  wheelbase: 1.0
+  geometry_resolution: 5
+  max_speed: 6.0
+  max_acceleration: 2.0
+  max_steering_angle: 1.0471975511965976
+  lidar_range: 12.0
+  occlusion_cosine: 0.989
+  sensor:
+    name: legacy
+policy:
+  name: vit_crossatt
+  model:
+    checkpoint: ../../checkpoints/checkpoint_random
+    device: cuda
+  preprocessor:
+    name: vit_crossatt
+    origin: [0.0, 0.0]
+    shape: [125, 125]
+    resolution: 1.0
+    sharing: none
+  params:
+    replan_interval: 30
+    reached_radius: 1.5
+local_planner:
+  name: dwa
+  params:
+    acceleration_samples: 3
+    steering_samples: 25
+    prediction_steps: 5
+    obstacle_weight: 100.0
+global_planner:
+  name: none
+runtime:
+  simulation_device: cpu
+visualization:
+  enabled: true
+  backend: matplotlib
+  view: global
+  save_on_reset: true
+  save_every_n_steps: 5
+  show_ground_truth: false
+  show_trajectories: true
+  show_goals: true
+  width: 9.0
+  height: 8.0
+  dpi: 120
+  video:
+    enabled: true
+    fps: 10.0
+    ffmpeg: ffmpeg
+    open_on_finish: never
+evaluation:
+  testset: ../../../testset/Final_testdata_randoms_test.pt
+  map_names: [map71, map72, map73, map74, map75, map76, map77, map78, map79, map80]
+  start_index: 0
+  max_episodes: null
+  save_step_logs: false

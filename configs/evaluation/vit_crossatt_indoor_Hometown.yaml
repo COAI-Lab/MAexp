@@ -1,0 +1,94 @@
+# Scenario settings follow ../../../yaml/indoor.yaml; Random-trained actor with fit_map:true.
+# Budget=max_global_step*local_step. DWA horizon retains user-selected5 steps.
+# A* follows world-coordinate goals on the native map grid; unknown cells are allowed.
+schema_version: 1
+experiment:
+  mode: simulate
+  name: vit_crossatt_indoor_Hometown
+  seed: 4
+  output_dir: ../../runs/vit_crossatt_indoor
+environment:
+  scene: indoor
+  map_root: ../../../map
+  map_name: Hometown
+  map_resolution: 0.1
+  dt: 0.1
+  max_steps: 600
+  collision_threshold: 0.06
+  use_all_points_collision: false
+  communication_range: 80.0
+  termination_coverage: 0.95
+  reward:
+    new_area_weight: 0.3
+    overlap_weight: 0.01
+    time_weight: 1.0
+    normalization_area: 60.0
+    completion_bonus: 100.0
+    failure_penalty: 200.0
+agents:
+  count: 3
+  model: vehicle
+  initial_states: null
+  length: 0.15
+  width: 0.1
+  wheelbase: 0.1
+  geometry_resolution: 5
+  max_speed: 0.6
+  max_acceleration: 0.2
+  max_steering_angle: 1.0471975511965976
+  lidar_range: 1.0
+  occlusion_cosine: 0.989
+  sensor:
+    name: legacy
+policy:
+  name: vit_crossatt
+  model:
+    checkpoint: ../../checkpoints/checkpoint_random
+    device: cuda
+  preprocessor:
+    name: vit_crossatt
+    origin:
+    - 0.0
+    - 0.0
+    shape:
+    - 125
+    - 125
+    resolution: 1.0
+    sharing: none
+    fit_map: true
+  params:
+    replan_interval: 40
+    reached_radius: 0.15000000000000002
+local_planner:
+  name: dwa
+  params:
+    acceleration_samples: 3
+    steering_samples: 21
+    prediction_steps: 5
+    obstacle_weight: 100.0
+runtime:
+  simulation_device: cpu
+visualization:
+  enabled: true
+  backend: matplotlib
+  view: global
+  save_on_reset: true
+  save_every_n_steps: 5
+  show_ground_truth: false
+  show_trajectories: true
+  show_goals: true
+  width: 8.0
+  height: 7.0
+  dpi: 100
+  video:
+    enabled: false
+    fps: 10.0
+    ffmpeg: ffmpeg
+    open_on_finish: never
+global_planner:
+  name: astar
+  params:
+    allow_unknown: true
+    replan_interval: 40
+    lookahead_distance: 0.5
+    obstacle_inflation_radius: 0.06

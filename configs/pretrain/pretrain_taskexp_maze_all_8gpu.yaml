@@ -1,0 +1,36 @@
+# All three Maze batches; fixed published-episode snapshots.
+schema_version: 1
+experiment:
+  mode: pretrain
+  seed: 4
+  name: taskexp_maze_all_31686_8gpu_64workers
+  output_dir: /mnt/shaohao_zhu_nas_Bzone/code/MAexp/platform_next/runs/taskexp_maze_all_31686_8gpu
+data:
+  fit_map: true
+  validation_fraction: 0.2
+  roots:
+  - /mnt/shaohao_zhu_nas_Bzone/code/MAexp/platform_next/runs/data_snapshots/maze_all_31686/collect_20261029T155341Z_25476761
+  - /mnt/shaohao_zhu_nas_Bzone/code/MAexp/platform_next/runs/data_snapshots/maze_all_31686/collect_20261030T155711Z_28e8432d
+  - /mnt/shaohao_zhu_nas_Bzone/code/MAexp/platform_next/runs/data_snapshots/maze_all_31686/collect_20261101T040131Z_7b9354d4
+pretrain:
+  device: cuda
+  epochs: 4000
+  batch_size: 512
+  accumulation_steps: 1
+  workers: 32
+  decoder_depth: 8
+  region_threshold: 100.0
+  amp: true
+  learning_rate: null
+  base_learning_rate: 0.0004
+  min_learning_rate: 0.0
+  warmup_epochs: 40.0
+  weight_decay: 0.05
+  loss_weights:
+    region: 1.0
+    state: 1.0
+    map: 1.0
+    point: 1.0
+  init_checkpoint: null
+  resume: null
+  save_every_n_epochs: 10

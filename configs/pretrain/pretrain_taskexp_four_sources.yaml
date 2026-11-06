@@ -1,0 +1,37 @@
+# 8 GPUs: 8 joint samples/GPU, effective batch 64; each sample contains three agents.
+schema_version: 1
+experiment:
+  mode: pretrain
+  name: taskexp_four_sources
+  seed: 4
+  output_dir: ../../runs/taskexp_four_sources_8gpu
+data:
+  roots:
+  - ../../runs/collection_map_canvas_verified/indoor/collect_20261018T125948Z_d96ecd2c
+  - ../../runs/collection_compact_validation/indoor/collect_20261018T145342Z_b4dc6e26
+  - ../../runs/pretrain_four_sources/maze/collect_20261029T061250Z_d002fcf8
+  - ../../runs/pretrain_four_sources/random3/collect_20261029T061252Z_a40bee2e
+  - ../../runs/pretrain_four_sources/outdoor/collect_20261029T061253Z_e5b5ce3d
+  fit_map: true
+  validation_fraction: 0.2
+pretrain:
+  device: cuda
+  epochs: 20
+  batch_size: 8
+  accumulation_steps: 1
+  workers: 2
+  decoder_depth: 8
+  region_threshold: 100.0
+  amp: true
+  learning_rate: null
+  base_learning_rate: 0.0004
+  min_learning_rate: 0.0
+  warmup_epochs: 2.0
+  weight_decay: 0.05
+  loss_weights:
+    region: 1.0
+    state: 1.0
+    map: 1.0
+    point: 0.0
+  init_checkpoint: null
+  resume: null

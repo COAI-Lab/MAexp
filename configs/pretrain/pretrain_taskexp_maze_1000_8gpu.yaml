@@ -1,0 +1,33 @@
+# DLC run: one node, eight CUDA ranks; submitted as dlco5yjgr9bqn0ux.
+schema_version: 1
+experiment:
+  mode: pretrain
+  name: taskexp_maze_1000_8gpu
+  seed: 4
+  output_dir: ../../runs/taskexp_maze_1000_8gpu
+data:
+  roots:
+  - ../../../pretrain_data/collect_20261029T155341Z_25476761
+  fit_map: true
+  validation_fraction: 0.2
+pretrain:
+  device: cuda
+  epochs: 4000
+  batch_size: 8
+  accumulation_steps: 1
+  workers: 2
+  decoder_depth: 8
+  region_threshold: 100.0
+  amp: true
+  learning_rate: null
+  base_learning_rate: 0.0004
+  min_learning_rate: 0.0
+  warmup_epochs: 40.0
+  weight_decay: 0.05
+  loss_weights:
+    region: 1.0
+    state: 1.0
+    map: 1.0
+    point: 1.0
+  init_checkpoint: null
+  resume: null

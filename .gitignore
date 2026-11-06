@@ -1,0 +1,28 @@
+# Local Python environments and generated files
+.venv*/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# Experiment outputs, datasets and model weights stay outside Git
+runs/
+checkpoints/
+*.pt
+*.pth
+*.npy
+*.npz
+*.log
+*.pid
+
+# Local credentials and machine-specific environment settings
+.env
+.env.*
+!.env.example
+.aws/
+.ssh/
+.DS_Store

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "maexp-platform"
+version = "0.1.0"
+description = "Modular multi-agent exploration simulation"
+requires-python = ">=3.8"
+dependencies = ["numpy>=1.20,<3", "PyYAML>=6,<7", "matplotlib>=3.5,<4"]
+
+[project.optional-dependencies]
+learning = ["torch>=1.9"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+maexp = ["agents/*.cu"]
