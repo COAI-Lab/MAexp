@@ -45,7 +45,7 @@ agents:
 policy:
   name: vit_crossatt
   model:
-    checkpoint: ../../../runs/vda2c_maze_marllib_legacy_dwa_20261105T045911758526Z/vda2c_vit_crossatt_maze/VDA2CTrainer_maexp_next_maze_c7b99_00000_0_2026-11-05_13-00-12/checkpoint_006600/checkpoint-6600
+    checkpoint: ../../../runs/vda2c_maze_marllib_legacy_dwa_20261105T045911758526Z/vda2c_vit_crossatt_maze/VDA2CTrainer_maexp_next_maze_c7b99_00000_0_2026-11-05_13-00-12/checkpoint_009900/checkpoint-9900
     device: cpu
   preprocessor:
     name: vit_crossatt

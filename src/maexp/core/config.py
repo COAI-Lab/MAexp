@@ -71,7 +71,7 @@ VORONOI_DEFAULTS = {
                      'resolution': 1., 'sharing': 'connected'},
     'params': {'replan_interval': 20, 'reached_radius': 1.5, 'clear_radius': 3.,
                'cluster_radius': 15., 'min_cluster_size': 5, 'utility_radius': 10., 'random_goal': True,
-               'goal_rejection_steps': 200},
+               'goal_rejection_steps': 200, 'async_replan': True},
 }
 
 APF_DEFAULTS = deepcopy(VORONOI_DEFAULTS)
@@ -152,7 +152,9 @@ def _component_defaults(supplied):
         name = component.get('name', DEFAULTS[section]['name'])
         if not isinstance(name, str) or name not in choices:
             raise ConfigError(section + '.name supports ' + ', '.join(choices))
-        defaults[section] = choices[name]
+        defaults[section] = deepcopy(choices[name])
+    if defaults['policy']['name'] in ('voronoi', 'apf', 'rrt') and 'evaluation' in defaults:
+        defaults['policy']['params']['async_replan'] = False
     return defaults
 
 
@@ -330,6 +332,8 @@ def _validate(config):
         _number(params['replan_interval'], 'policy.params.replan_interval', integer=True)
         _number(params['reached_radius'], 'policy.params.reached_radius')
         if planning_goal_policy:
+            if type(params['async_replan']) is not bool:
+                raise ConfigError('policy.params.async_replan must be a boolean')
             for key in ['min_cluster_size', 'goal_rejection_steps']:
                 _number(params[key], 'policy.params.' + key, integer=True)
             for key in ['clear_radius', 'cluster_radius', 'utility_radius']:

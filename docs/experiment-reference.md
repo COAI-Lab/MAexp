@@ -68,7 +68,7 @@ PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/maze/vor
 
 `policy.preprocessor.origin/shape/resolution` 是显式算法工作区配置，不读取真实地图尺寸。栅格以 `[x,y]` 索引；点落到 `floor((xy-origin)/resolution)`，cell 的世界坐标锚点为 `origin + cell*resolution`。更换地图需调整该工作区，超界观测在处理前明确报错。
 
-Voronoi 在 policy 自有地图上计算已知可通行路径的最短距离，划分可达前沿并分配目标。`replan_interval` 单位是物理步；提前到达或目标变为障碍时也会重规划。距离/半径参数单位为米。DWA 自己缓存当前智能体收到的静态障碍，动态点仅用于当前控制；它不读取 policy 栅格、真实地图或环境快照。
+Voronoi 在 policy 自有地图上计算已知可通行路径的最短距离，划分可达前沿并分配目标。`replan_interval` 单位是物理步；`async_replan:true` 时提前到达或目标变为障碍也会重规划，`false` 时只在固定周期更新目标。评测默认关闭、采集默认开启；观测和邻居信息两种模式都逐步更新。距离/半径参数单位为米。DWA 自己缓存当前智能体收到的静态障碍，动态点仅用于当前控制；它不读取 policy 栅格、真实地图或环境快照。
 
 覆盖率、奖励、结束条件和 renderer 全局快照属于平台统计，未作为决策输入。当前兼容组合为 `scripted + none` 和 `voronoi/apf/rrt + dwa`；字段拼写、参数类型/范围和组合在启动时验证。
 
@@ -329,7 +329,7 @@ inputs, truth = sample['input'], sample['GT']
 
 ## 学习策略权重与评测
 
-[当前 Maze 配置](../configs/evaluation/maze/vit_crossatt.yaml) 默认读取原生 MARLlib checkpoint-6600，采用 raycast_2d、fit_map:true、600 步预算、20 步模型周期与原始 DWA。它与 Maze 的三个规划策略共享固定测试集和公共条件。
+[当前 Maze 配置](../configs/evaluation/maze/vit_crossatt.yaml) 默认读取原生 MARLlib checkpoint-9900，采用 raycast_2d、fit_map:true、600 步预算、20 步模型周期与原始 DWA。它与 Maze 的三个规划策略共享固定测试集和公共条件。
 
 [Random3](../configs/evaluation/random3/vit_crossatt.yaml) 使用现有 Random actor，900 步预算、30 步周期、raycast_2d、3 步 DWA 预测、multi_para=3；[Indoor](../configs/evaluation/indoor/vit_crossatt.yaml) 与 [Outdoor](../configs/evaluation/outdoor/vit_crossatt.yaml) 保留 Random 权重及 fit_map:true，并分别与同场景规划配置对齐环境/导航。当前模板均默认 CPU 推理、关闭图片视频，需要加速时可调整 policy.model.device。
 

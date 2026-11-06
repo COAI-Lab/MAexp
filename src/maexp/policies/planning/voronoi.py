@@ -26,6 +26,7 @@ class VoronoiPolicy:
         self.valid = np.zeros(self.count, dtype=bool)
         self.assigned_steps = np.full(self.count, -1, dtype=np.int64)
         self.revision = 0
+        self.last_decision_step = -1
         self.goal_memory = GoalMemory(self.count, self.parameters.get('goal_rejection_steps', 200))
 
     def report_navigation_result(self, observation, decision, statuses):
@@ -113,6 +114,16 @@ class VoronoiPolicy:
         if self.preprocessor.episode is not None and self.preprocessor.episode != observation['episode']:
             self.reset()
         prepared = self.preprocessor.process(observation)
+        asynchronous = self.parameters.get('async_replan', True)
+        due = (self.last_decision_step < 0 or
+               prepared.step - self.last_decision_step >= self.parameters['replan_interval'])
+        if not asynchronous and not due:
+            # Keep sensing/sharing current, but do not retry or replace goals
+            # between scheduled decisions, including same-observation A* retries.
+            self.valid &= prepared.active
+            return PolicyDecision('goals', self.goals, self.valid, self.revision,
+                                  {'frontiers_on_replan': 0, 'communication_groups': len(prepared.groups)})
+        self.last_decision_step = prepared.step
         changed = False
         total_frontiers = 0
         for group in prepared.groups:
@@ -124,6 +135,8 @@ class VoronoiPolicy:
             reached = np.linalg.norm(previous - states[:, :2], axis=1) <= self.parameters["reached_radius"]
             expired = prepared.step - self.assigned_steps[indices] >= self.parameters["replan_interval"]
             locked = self.valid[indices] & active & ~reached & ~expired
+            if not asynchronous:
+                locked[:] = False
             reserved = set()
             for index in np.flatnonzero(locked):
                 cell = self.goal_cells[indices[index]]

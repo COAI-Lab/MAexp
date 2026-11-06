@@ -1,0 +1,11 @@
+# Optional asynchronous goal replanning
+
+User-approved scope: retain event-triggered planning as async_replan; evaluation defaults false, collection can enable it. Use fixed 20-step Maze goal updates for all four methods; keep sensing and neighbor fusion current every physical step. User additionally requests deleting the current comparison outputs and restarting all four methods with checkpoint-9900.
+
+Implementation: boolean in planning policy params, mode-aware config defaults; shared Voronoi lifecycle owns fixed timing for Voronoi/APF/RRT. Fixed mode caches goals (including invalid targets) until due; collision activity still updates immediately. A* rejection may invalidate a target but cannot cause off-cycle planning allocation. Keep existing asynchronous behavior unchanged. Evaluation fingerprints include the effective timing flag, schema2. Explicit catalog defaults avoid depending on single-map versus batch entry points. This reuses current preprocessing/runner rather than adding another loop.
+
+Verification: regression checks reached/invalid goals, same-observation retries, collisions, current neighbor map/position at scheduled decisions, mode defaults/override and protocol differences. Real-map preflight runs ten cases per method with runtime assertions that every goal revision occurs at a multiple of20. Then restart complete four-policy comparison using frozen configs and checkpoint9900. Historical new_dwa evaluation and training assets are preserved; only the two current comparison directories are removed.
+
+Validation: full suite 278 tests OK (12 skipped); focused Python3.8 suite21 tests passed; all21 evaluation/collection configs load. Independent review confirmed fixed scheduling and off-tick A* rejection behavior; navigation reselection is now a separate protocol field for learned A* fallback. Four-policy fixed20 real-map preflight is required before the new full comparison.
+
+Real-map preflight completed40/40 with0 failed; all recorded goal revisions for all four policies occurred on multiples of20. The only source update after preflight startup was an additional A* navigation_reselection metadata field; original preflight provenance is retained and the full-run provenance refreshed after asserting no policy/simulation/config change. Prior comparison directories were deleted as requested.

@@ -33,12 +33,17 @@ def evaluation_protocol(config, testset_sha256):
                    for part in ('freespace', 'obstacles', 'boundary')}
             for name in settings['map_names']}
     params = config['policy'].get('params', {})
-    conditions = dict(schema_version=1, testset_sha256=testset_sha256, map_sha256=maps,
+    conditions = dict(schema_version=2, testset_sha256=testset_sha256, map_sha256=maps,
                       map_names=settings['map_names'], start_index=settings['start_index'],
                       max_episodes=settings['max_episodes'], seed=config['experiment']['seed'],
                       environment=environment, agents=agents, local_planner=config['local_planner'],
                       global_planner=config['global_planner'], runtime=config['runtime'],
                       policy_timing={key: params.get(key) for key in ('replan_interval', 'reached_radius')})
+    conditions['policy_timing']['async_replan'] = (
+        params.get('async_replan', True) if config['policy']['name'] in ('voronoi', 'apf', 'rrt') else False)
+    conditions['policy_timing']['navigation_reselection'] = (
+        config['global_planner']['name'] == 'astar' and
+        (config['policy']['name'] == 'vit_crossatt' or conditions['policy_timing']['async_replan']))
     if config['global_planner']['name'] == 'astar':
         conditions['navigation_grids'] = {}
         for name in settings['map_names']:

@@ -33,6 +33,8 @@ class EvaluationCatalogTests(unittest.TestCase):
                 protocols[-1]['timing'] = {key: data['policy']['params'][key]
                                           for key in ('replan_interval', 'reached_radius')}
                 self.assertEqual(data['agents']['sensor']['name'], 'raycast_2d')
+                if data['policy']['name'] in ('voronoi', 'apf', 'rrt'):
+                    self.assertIs(data['policy']['params']['async_replan'], False)
             for protocol in protocols[1:]:
                 self.assertEqual(protocols[0], protocol, scene)
 

@@ -54,6 +54,7 @@ policy:
     resolution: 0.1
     sharing: connected
   params:
+    async_replan: false
     replan_interval: 20
     reached_radius: 0.15000000000000002
     clear_radius: 0.30000000000000004

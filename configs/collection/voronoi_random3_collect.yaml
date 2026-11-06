@@ -53,6 +53,7 @@ policy:
     resolution: 1.0
     sharing: connected
   params:
+    async_replan: true
     replan_interval: 20
     reached_radius: 1.5
     clear_radius: 3.0

@@ -63,6 +63,7 @@ policy:
     min_cluster_size: 1
     random_goal: true
     reached_radius: 1.5
+    async_replan: false
     replan_interval: 20
     utility_radius: 10.0
     expand_distance: 5.0

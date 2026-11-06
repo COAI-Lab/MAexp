@@ -14,6 +14,30 @@ from maexp.core.config import load_config
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_astar_records_learned_navigation_reselection_separately(self):
+        from maexp.runners.evaluation import evaluation_protocol
+        with tempfile.TemporaryDirectory() as tmp:
+            config = load_config(write_fixture(tmp, visualize=False))
+            config['evaluation'] = dict(map_names=['fixture'], start_index=0, max_episodes=None)
+            config['global_planner']['name'] = 'astar'
+            config['policy'].update(name='vit_crossatt', params=dict(replan_interval=20, reached_radius=1.5))
+            timing = evaluation_protocol(config, 'testset')['conditions']['policy_timing']
+            self.assertFalse(timing['async_replan'])
+            self.assertTrue(timing['navigation_reselection'])
+
+    def test_fingerprint_distinguishes_async_from_fixed_decisions(self):
+        from maexp.runners.evaluation import evaluation_protocol
+        with tempfile.TemporaryDirectory() as tmp:
+            config = load_config(write_fixture(tmp, visualize=False))
+            config['evaluation'] = dict(map_names=['fixture'], start_index=0, max_episodes=None)
+            config['policy'].update(name='voronoi', params=dict(replan_interval=20, reached_radius=1.5, async_replan=False))
+            fixed = evaluation_protocol(config, 'testset')
+            config['policy']['params']['async_replan'] = True
+            self.assertNotEqual(fixed['sha256'], evaluation_protocol(config, 'testset')['sha256'])
+            config['policy']['name'] = 'vit_crossatt'
+            config['policy']['params'].pop('async_replan')
+            self.assertEqual(fixed, evaluation_protocol(config, 'testset'))
+
     def test_astar_fingerprint_tracks_effective_navigation_grid(self):
         from maexp.runners.evaluation import evaluation_protocol
         with tempfile.TemporaryDirectory() as tmp:
