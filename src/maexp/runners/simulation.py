@@ -122,6 +122,19 @@ def runtime_provenance():
                                       for path in sorted(package.rglob("*")) if path.suffix in ('.py','.cu')}}
 
 
+def _navigation_grid(config, map_data):
+    """Resolve the same A* grid for execution and evaluation provenance."""
+    if config['policy']['name'] != 'vit_crossatt':
+        return config['policy']['preprocessor'], None
+    bounds = np.asarray(map_data.bounds)
+    origin = bounds[[0, 2]]
+    size = bounds[[1, 3]] - origin
+    grid = {'origin': origin.tolist(),
+            'shape': np.maximum(1, np.ceil(size/map_data.resolution-1.e-5).astype(int)).tolist(),
+            'resolution': map_data.resolution, 'sharing': 'none'}
+    return grid, bounds
+
+
 def run_simulation(config, collection=None, evaluation=None):
     """Run one physical loop; batch modes return metrics through result."""
     if collection is not None and evaluation is not None:
@@ -152,15 +165,7 @@ def run_simulation(config, collection=None, evaluation=None):
         clearance = settings['collision_threshold']
         if settings['use_all_points_collision']:
             clearance += np.hypot(config['agents']['length'], config['agents']['width']/2)
-        navigation_grid = config['policy']['preprocessor']
-        bounds = None
-        if config['policy']['name'] == 'vit_crossatt':
-            bounds = np.asarray(map_data.bounds)
-            origin = bounds[[0, 2]]
-            size = bounds[[1, 3]]-origin
-            navigation_grid = {'origin': origin.tolist(),
-                               'shape': np.maximum(1, np.ceil(size/map_data.resolution-1.e-5).astype(int)).tolist(),
-                               'resolution': map_data.resolution, 'sharing': 'none'}
+        navigation_grid, bounds = _navigation_grid(config, map_data)
         global_planner = AStarPlanner(config['global_planner'], navigation_grid,
                                       config['agents']['count'], float(clearance),
                                       goal_radius=config['policy']['params']['reached_radius'],

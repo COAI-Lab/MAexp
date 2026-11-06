@@ -1,12 +1,14 @@
+# indoor / vit_crossatt: one reusable config; change checkpoint or evaluation window here.
+# Retained single-map comparison; all policies in this scene share environment/navigation settings.
 schema_version: 1
 experiment:
   mode: simulate
-  name: indoor_Hometown
+  name: indoor_vit_crossatt
   seed: 4
-  output_dir: ../../runs/multiscene_evaluation/indoor_Hometown
+  output_dir: ../../../runs/evaluation/indoor/vit_crossatt
 environment:
   scene: indoor
-  map_root: ../../../map
+  map_root: ../../../../map
   map_name: Hometown
   map_resolution: 0.1
   dt: 0.1
@@ -40,25 +42,24 @@ agents:
     num_beams: 360
     free_space: ray_cells
 policy:
-  name: voronoi
+  name: vit_crossatt
+  model:
+    checkpoint: ../../../checkpoints/checkpoint_random
+    device: cpu
   preprocessor:
-    name: pointcloud_grid
+    name: vit_crossatt
     origin:
-    - -0.05
-    - -0.05
+    - 0.0
+    - 0.0
     shape:
-    - 85
-    - 85
-    resolution: 0.1
-    sharing: connected
+    - 125
+    - 125
+    resolution: 1.0
+    sharing: none
+    fit_map: true
   params:
     replan_interval: 20
     reached_radius: 0.15000000000000002
-    clear_radius: 0.30000000000000004
-    cluster_radius: 1.5
-    min_cluster_size: 5
-    utility_radius: 1.0
-    random_goal: true
 local_planner:
   name: dwa
   params:
@@ -69,10 +70,10 @@ local_planner:
 runtime:
   simulation_device: cpu
 visualization:
-  enabled: true
+  enabled: false
   backend: matplotlib
   view: global
-  save_on_reset: true
+  save_on_reset: false
   save_every_n_steps: 1
   show_ground_truth: false
   show_trajectories: true
@@ -81,7 +82,9 @@ visualization:
   height: 7.0
   dpi: 100
   video:
-    enabled: true
+    enabled: false
     fps: 10.0
     ffmpeg: ffmpeg
-    open_on_finish: ask
+    open_on_finish: never
+global_planner:
+  name: none

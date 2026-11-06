@@ -1,16 +1,16 @@
-# Maze testset evaluation; numeric parameters follow ../../../yaml/random_ft.yaml.
-# Legacy random YAML selects cluster_radius=10 and expand_dis=30 in add_ft_config.
-# Current migrated RRT/DWA implementations are retained; this is not a bitwise legacy replay.
+# random3 / apf: one reusable config; change checkpoint or evaluation window here.
+# Shared testset, seed, raycast_2d/map_points, dynamics, DWA and decision interval across policies.
+# Reference: original yaml/random_ft.yaml and env_v8_ft.add_ft_config.
 schema_version: 1
 experiment:
-  mode: evaluate
-  name: rrt_maze_testset_random_ft_parameters
+  name: random3_apf
   seed: 4
-  output_dir: ../../runs/rrt_maze_testset
+  output_dir: ../../../runs/evaluation/random3/apf
+  mode: evaluate
 environment:
-  scene: maze
-  map_root: ../../../map
-  map_name: map70
+  scene: random3
+  map_root: ../../../../map
+  map_name: map71
   map_resolution: 1.0
   dt: 0.1
   max_steps: 900
@@ -39,9 +39,11 @@ agents:
   lidar_range: 12.0
   occlusion_cosine: 0.989
   sensor:
-    name: legacy
+    name: raycast_2d
+    num_beams: 360
+    free_space: map_points
 policy:
-  name: rrt
+  name: apf
   preprocessor:
     name: pointcloud_grid
     origin:
@@ -57,20 +59,25 @@ policy:
     reached_radius: 1.5
     clear_radius: 10.0
     cluster_radius: 10.0
-    min_cluster_size: 1
     utility_radius: 10.0
     random_goal: true
-    expand_distance: 30.0
-    max_iterations: 2000
-    frontier_sample_probability: 0.0
-    max_candidates: 100
+    min_cluster_size: 5
+    k_attract: 5.0
+    k_agents: 10.0
+    agent_influence_radius: 20.0
+    num_iters: 1000
+    repeat_penalty: 15.0
+    max_clusters: 100
 local_planner:
   name: dwa
   params:
     acceleration_samples: 3
     steering_samples: 25
     prediction_steps: 3
+    multi_para: 3.0
     obstacle_weight: 100.0
+global_planner:
+  name: none
 runtime:
   simulation_device: cpu
 visualization:
@@ -82,20 +89,17 @@ visualization:
   show_ground_truth: false
   show_trajectories: true
   show_goals: true
-  width: 8.0
-  height: 7.0
-  dpi: 100
+  width: 9.0
+  height: 8.0
+  dpi: 120
   video:
     enabled: false
     fps: 10.0
     ffmpeg: ffmpeg
     open_on_finish: never
-global_planner:
-  name: none
 evaluation:
-  testset: ../../../testset/Final_testdata_mazes_test.pt
+  testset: ../../../../testset/Final_testdata_randoms_test.pt
   map_names:
-  - map70
   - map71
   - map72
   - map73
@@ -105,5 +109,7 @@ evaluation:
   - map77
   - map78
   - map79
+  - map80
   start_index: 0
   max_episodes: null
+  save_step_logs: false

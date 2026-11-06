@@ -1,19 +1,22 @@
+# random3 / voronoi: one reusable config; change checkpoint or evaluation window here.
+# Shared testset, seed, raycast_2d/map_points, dynamics, DWA and decision interval across policies.
+# Reference: original yaml/random_ft.yaml and env_v8_ft.add_ft_config.
 schema_version: 1
 experiment:
-  mode: simulate
-  name: apf_maze_map70
+  name: random3_voronoi
   seed: 4
-  output_dir: ../../runs/apf_rrt_smoke/apf_maze_map70
+  output_dir: ../../../runs/evaluation/random3/voronoi
+  mode: evaluate
 environment:
-  scene: maze
-  map_root: ../../../map
-  map_name: map70
+  scene: random3
+  map_root: ../../../../map
+  map_name: map71
   map_resolution: 1.0
   dt: 0.1
-  max_steps: 300
+  max_steps: 900
   collision_threshold: 0.75
   use_all_points_collision: false
-  communication_range: 800.0
+  communication_range: 8000.0
   termination_coverage: 0.95
   reward:
     new_area_weight: 0.3
@@ -25,34 +28,22 @@ environment:
 agents:
   count: 3
   model: vehicle
-  initial_states:
-  - - 48.0
-    - 78.0
-    - 0.0
-    - 0.0
-  - - 76.0
-    - 75.0
-    - 0.0
-    - 1.5707963267948966
-  - - 76.0
-    - 49.0
-    - 0.0
-    - 3.141592653589793
+  initial_states: null
   length: 1.5
   width: 1.0
   wheelbase: 1.0
   geometry_resolution: 5
-  max_speed: 8.0
+  max_speed: 6.0
   max_acceleration: 2.0
   max_steering_angle: 1.0471975511965976
-  lidar_range: 10.0
+  lidar_range: 12.0
   occlusion_cosine: 0.989
   sensor:
     name: raycast_2d
     num_beams: 360
-    free_space: ray_cells
+    free_space: map_points
 policy:
-  name: apf
+  name: voronoi
   preprocessor:
     name: pointcloud_grid
     origin:
@@ -64,49 +55,55 @@ policy:
     resolution: 1.0
     sharing: connected
   params:
-    replan_interval: 20
+    replan_interval: 30
     reached_radius: 1.5
     clear_radius: 3.0
-    cluster_radius: 15.0
-    min_cluster_size: 5
+    cluster_radius: 3.0
     utility_radius: 10.0
     random_goal: true
-    k_attract: 1.0
-    k_agents: 1.0
-    agent_influence_radius: 10.0
-    num_iters: 100
-    repeat_penalty: 0.5
-    max_clusters: 16
+    min_cluster_size: 5
 local_planner:
   name: dwa
   params:
     acceleration_samples: 3
     steering_samples: 25
-    prediction_steps: 10
-    obstacle_weight: 3.0
+    prediction_steps: 3
+    multi_para: 3.0
+    obstacle_weight: 100.0
+global_planner:
+  name: none
 runtime:
   simulation_device: cpu
 visualization:
-  enabled: true
+  enabled: false
   backend: matplotlib
   view: global
-  save_on_reset: true
+  save_on_reset: false
   save_every_n_steps: 1
   show_ground_truth: false
   show_trajectories: true
   show_goals: true
-  width: 8.0
-  height: 7.0
-  dpi: 100
+  width: 9.0
+  height: 8.0
+  dpi: 120
   video:
-    enabled: true
+    enabled: false
     fps: 10.0
     ffmpeg: ffmpeg
-    open_on_finish: ask
-global_planner:
-  name: astar
-  params:
-    allow_unknown: true
-    replan_interval: 20
-    lookahead_distance: 5.0
-    obstacle_inflation_radius: 0.85
+    open_on_finish: never
+evaluation:
+  testset: ../../../../testset/Final_testdata_randoms_test.pt
+  map_names:
+  - map71
+  - map72
+  - map73
+  - map74
+  - map75
+  - map76
+  - map77
+  - map78
+  - map79
+  - map80
+  start_index: 0
+  max_episodes: null
+  save_step_logs: false

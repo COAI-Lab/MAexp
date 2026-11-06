@@ -333,7 +333,8 @@ def _validate(config):
             for key in ['min_cluster_size', 'goal_rejection_steps']:
                 _number(params[key], 'policy.params.' + key, integer=True)
             for key in ['clear_radius', 'cluster_radius', 'utility_radius']:
-                _number(params[key], 'policy.params.' + key)
+                _number(params[key], 'policy.params.' + key,
+                        allow_zero=config['policy']['name'] == 'apf' and key == 'clear_radius')
             if type(params['random_goal']) is not bool:
                 raise ConfigError('policy.params.random_goal must be a boolean')
         if learned_policy:

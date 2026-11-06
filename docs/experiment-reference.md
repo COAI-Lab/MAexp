@@ -2,47 +2,24 @@
 
 > 本文保留 README 整理前的详细操作、参数解释和历史实验信息，便于复现实验。项目定位与代码导航请先读 [项目首页](../README.md)。文中的本机解释器路径、数据批次、权重、运行结果和数量属于已有实验，不代表新环境自带；当前参数以 `configs/` 与代码为准。除明确说明从 MAexp 根目录执行的命令外，命令工作目录为 `platform_next/`。
 
-一个 YAML 启动仿真、Voronoi / APF / RRT 探索决策和 DWA 局部控制，可选 A* 全局规划，支持 Maze、Random、Indoor、Outdoor 地图，保存逐步探索图并可选合成 MP4。支持固定测试集评测和单来源多地图全局栅格数据采集。环境默认 CPU，raycast_2d 感知可选 CUDA。另保留固定控制示例，方便独立调试运动和感知。
+一个 YAML 启动仿真、Voronoi / APF / RRT 探索决策和 DWA 局部控制，可选 A* 全局规划，支持 Maze、Random、Indoor、Outdoor 地图，保存逐步探索图并可选合成 MP4。支持固定测试集评测和单来源多地图全局栅格数据采集。环境默认 CPU，raycast_2d 感知可选 CUDA。评测配置已按场景和策略整理，当前对照参数以 README 的统一评测说明为准。
 
 ## 运行
 
-在本目录执行。Python 3.8 及以上，依赖 NumPy、PyYAML 和 Matplotlib：
+安装、外部资源准备和第一次单回合检查见 [README 快速开始](../README.md#先跑一次-cpu-评测)。固定测试集为 `.pt` 时需要带 PyTorch 的解释器。
 
 ```bash
-python -m venv .venv
-.venv/bin/python -m pip install -e .
-.venv/bin/python -m maexp --config configs/evaluation/voronoi_maze_map70_raycast_1000.yaml
+# 从本仓库根目录运行；默认配置是完整测试集，短测先设置 max_episodes: 1。
+PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/maze/voronoi.yaml
 ```
 
-已有环境的安装情况依机器而异；新环境按上面的命令安装。
+评测配置按 `configs/evaluation/<scene>/<policy>.yaml` 组织。Maze/Random3 各提供 Voronoi、APF、RRT、ViT，使用固定测试集；Indoor 提供 Voronoi、ViT，Outdoor 提供四种策略，保留单图模式。各场景内公共环境与导航设置一致，默认不生成图片视频。
 
-`configs/` 按算法与场景保留启动示例，另有四类场景的数据采集 YAML：
-
-| 算法 | Maze | Random3 | Indoor | Outdoor |
-| --- | --- | --- | --- | --- |
-| Voronoi | [map70 · 1000 步](../configs/evaluation/voronoi_maze_map70_raycast_1000.yaml) | [map71 · 1000 步](../configs/evaluation/voronoi_random3_map71_1000.yaml) | [Hometown · 1000 步](../configs/evaluation/voronoi_indoor_Hometown_1000.yaml) | [Boston_2 · 5000 步](../configs/evaluation/voronoi_outdoor_Boston_2_map_astar_5000.yaml) |
-| APF | [map70 · 300 步](../configs/evaluation/apf_maze_map70.yaml) | — | — | [Boston_2 · 5000 步](../configs/evaluation/apf_outdoor_Boston_2_map_astar_5000.yaml) |
-| RRT | [Maze 测试集 · 1000 episodes](../configs/evaluation/rrt_maze_map70.yaml) | — | — | [Boston_2 · 5000 步](../configs/evaluation/rrt_outdoor_Boston_2_map_astar_5000.yaml) |
-| ViT cross-attention | [Maze 预训练权重 · 1000组评测](../configs/evaluation/vit_crossatt_maze_map70.yaml) | [Random3 预训练权重 · 1000组评测](../configs/evaluation/vit_crossatt_random3_map71.yaml) | [Random 权重 · Indoor](../configs/evaluation/vit_crossatt_indoor_Hometown.yaml) | [Random 权重 · Outdoor](../configs/evaluation/vit_crossatt_outdoor_Boston_2_map.yaml) |
-
-“—”表示目前未提供该组合的独立 YAML。各示例参数以当前 YAML 为准；Outdoor 三份开启 A*，其余是否启用以配置为准。切换地图时同时核对 `environment.map_name`、地图分辨率与 `policy.preprocessor` 工作区。
-
-历史实验的参数快照保存在对应运行目录的 `config.original.yaml` / `config.resolved.yaml`；当前启动入口以此表为准。通常可在覆盖率达到配置阈值或全部智能体失效时提前结束；Outdoor 5000 步配置将阈值设为 1.0，以观察完整长程行为。
-
-示例 YAML 通过 `environment.map_root: ../../map` 引用原仓库地图。路径从 **YAML 所在目录** 解析，因此也可以在其他工作目录启动并传入 YAML 的绝对路径。地图目录结构：
-
-```text
-<map_root>/maze/
-├── map70_freespace.npy
-├── map70_obstacles.npy
-└── map70_boundary.npy
-```
-
-三个文件是有限数值的平面点云 `(N, 2)` 或 `(N, 3)`；三维格式要求 `z=0`。地图只读加载。
+地图、数据、权重和输出目录都相对 YAML 所在目录解析，也支持绝对路径。历史实验的真实参数仍保存在对应运行目录的 `config.original.yaml` / `config.resolved.yaml`。
 
 ## 配置与产物
 
-[voronoi_maze_map70_raycast_1000.yaml](../configs/evaluation/voronoi_maze_map70_raycast_1000.yaml) 包含当前自主探索实验的全部参数：
+[voronoi_maze_map70_raycast_1000.yaml](../configs/evaluation/maze/voronoi.yaml) 包含当前自主探索实验的全部参数：
 
 - `experiment`：实验名、种子、输出根目录；当前模式为 `simulate` 或 `evaluate`。
 - `environment`：地图、物理时间步、最大步数、碰撞、通信范围和奖励参数。
@@ -125,10 +102,10 @@ agents:
 
 默认 `free_space: map_points` 时，`free_points` 是被射线扫到、未越过量程的原地图可通行采样点，`obstacle_points` 是首次命中单元中的原边界采样点，`dynamic_points` 是可见车辆轮廓的实际射线交点。静态点不等于连续几何交点，每个单元仍有地图分辨率带来的离散误差；目前不模拟噪声或扫描时延。
 
-当前 Maze 雷达示例为 [Voronoi map70](../configs/evaluation/voronoi_maze_map70_raycast_1000.yaml)：
+当前 Maze 雷达示例为 [Voronoi map70](../configs/evaluation/maze/voronoi.yaml)：
 
 ```bash
-.venv/bin/python -m maexp --config configs/evaluation/voronoi_maze_map70_raycast_1000.yaml
+.venv/bin/python -m maexp --config configs/evaluation/maze/voronoi.yaml
 ```
 
 此前 map70/map71 的感知对照与兼容性验证记录见 [platform.md](../platform.md) 第 14 节。更换感知模型直接修改 `agents.sensor` 即可，无需为同一算法与场景保留多份启动文件。
@@ -155,9 +132,9 @@ global_planner:
 
 探索目标可能靠近膨胀障碍。若精确目标不安全，只允许选择落在原 `reached_radius` 内、扣除 DWA 到达半径及浮点余量后的安全终点；日志同时记录原目标和 `routed_goal`。`goal_blocked/no_path` 会回传探索策略，临时排除失败目标并重新选点；`start_blocked` 保留为当前位置的问题，不禁选目标。最终没有有效途经点时 DWA 制动。这不保证动态避障、运动学可达或避免所有局部停滞。
 
-运行 [Voronoi Boston_2 A* 配置](../configs/evaluation/voronoi_outdoor_Boston_2_map_astar_5000.yaml)。每步日志的 `policy.goals` 保留探索目标，`global_planner.agents` 记录路径、实际 DWA `waypoint`、`routed_goal`、状态及是否重规划。图中星标是探索目标，点线是 A* 路径，菱形是当前 DWA 途经点。开关对照的历史结果见 [platform.md 第 16 节](../platform.md#16-可选-a-全局规划与-outdoor-对照)。
+运行 [Voronoi Boston_2 A* 配置](../configs/evaluation/outdoor/voronoi.yaml)。每步日志的 `policy.goals` 保留探索目标，`global_planner.agents` 记录路径、实际 DWA `waypoint`、`routed_goal`、状态及是否重规划。图中星标是探索目标，点线是 A* 路径，菱形是当前 DWA 途经点。开关对照的历史结果见 [platform.md 第 16 节](../platform.md#16-可选-a-全局规划与-outdoor-对照)。
 
-当前三种算法的 Outdoor 示例均为 Boston_2 5000 步，每步保存 PNG 并合成视频；局部控制已统一为原始 env_v8 DWA。完整对照与视频见 [platform.md 第 20 节](../platform.md#20-三种-planning-based-算法-outdoor-同图-5000-步评测)；此前两图 10000 步运行保留在第 17 节的历史记录中。
+当前 Outdoor 对照配置均为 Boston_2 5000 步，默认关闭 PNG 和视频；局部控制已统一为原始 env_v8 DWA。完整对照与视频见 [platform.md 第 20 节](../platform.md#20-三种-planning-based-算法-outdoor-同图-5000-步评测)；此前两图 10000 步运行保留在第 17 节的历史记录中。
 
 ## 多地图与射线空闲区域
 
@@ -165,9 +142,9 @@ global_planner:
 
 | 地图类型 | 配置 | 分辨率 |
 | --- | --- | --- |
-| Random3 | [map71](../configs/evaluation/voronoi_random3_map71_1000.yaml) | 1 m |
-| Indoor | [Hometown](../configs/evaluation/voronoi_indoor_Hometown_1000.yaml) | 0.1 m |
-| Outdoor | [Boston_2_map](../configs/evaluation/voronoi_outdoor_Boston_2_map_astar_5000.yaml) | 1.5 m |
+| Random3 | [map71](../configs/evaluation/random3/voronoi.yaml) | 1 m |
+| Indoor | [Hometown](../configs/evaluation/indoor/voronoi.yaml) | 0.1 m |
+| Outdoor | [Boston_2_map](../configs/evaluation/outdoor/voronoi.yaml) | 1.5 m |
 
 这些配置使用 `agents.sensor.free_space: ray_cells`：空闲点是射线实际经过、且尚未遇到静态障碍或车辆的单元中心。首次命中的静态占据单元也返回其中心，包括只有 `obstacles` 采样而没有 `boundary` 采样的单元。命中单元的中心可能超出量程最多半个单元对角线，是否命中依据射线交点的距离。没有扫描到的位置和墙后区域仍是未知。
 
@@ -197,7 +174,7 @@ visualization:
     open_on_finish: ask  # ask 或 never
 ```
 
-例如运行 `.venv/bin/python -m maexp --config configs/evaluation/voronoi_outdoor_Boston_2_map_astar_5000.yaml`。结束后会在运行目录生成 `exploration.mp4`，PNG 和日志全部保留，摘要包含视频路径。`fps` 表示每秒播放多少张已保存图片；保存间隔不为 1 时，它不等于物理时间的播放速度。视频按物理步编号排序，每张已保存图片恰好出现一次。
+例如运行 `.venv/bin/python -m maexp --config configs/evaluation/outdoor/voronoi.yaml`。结束后会在运行目录生成 `exploration.mp4`，PNG 和日志全部保留，摘要包含视频路径。`fps` 表示每秒播放多少张已保存图片；保存间隔不为 1 时，它不等于物理时间的播放速度。视频按物理步编号排序，每张已保存图片恰好出现一次。
 
 在交互终端中，`open_on_finish: ask` 会询问是否打开，只有输入 `y/yes/是/打开` 才尝试调用本机默认播放器；直接回车保留文件。非交互运行不会询问或打开。远程服务器未配置桌面时，可下载 MP4 后本地播放。FFmpeg 缺失会在创建运行目录前报错；编码失败保留 PNG，不发布不完整 MP4。
 
@@ -222,13 +199,13 @@ visualization:
 
 两种新策略复用既有点云栅格、通信融合、前沿工具和目标保持逻辑；不会访问环境真值。它们输出已知可达前沿的栅格中心，RRT 树边也仅在已知空闲区域扩展；这与 A* 的 `allow_unknown: true` 分别控制探索目标发现和导航路径搜索。原 Voronoi 的目标坐标约定不变。三种策略现在均支持下述失败反馈与临时禁选；定期重选目标的机制仍保留。
 
-APF Maze 示例为 300 步；两种算法的 Outdoor 示例为 5000 步，均开启 A*、PNG 和 MP4。RRT Maze 启动文件已改为下面的无 A*、无可视化固定测试集评测：
+APF/RRT 的 Maze 配置统一为固定测试集、600 步、无 A*，Random3 为固定测试集、900 步、无 A*；Outdoor 保留 5000 步单图 A* 对照。默认均关闭图片与视频：
 
 ```bash
-.venv/bin/python -m maexp --config configs/evaluation/apf_maze_map70.yaml
-.venv/bin/python -m maexp --config configs/evaluation/rrt_maze_map70.yaml
-.venv/bin/python -m maexp --config configs/evaluation/apf_outdoor_Boston_2_map_astar_5000.yaml
-.venv/bin/python -m maexp --config configs/evaluation/rrt_outdoor_Boston_2_map_astar_5000.yaml
+.venv/bin/python -m maexp --config configs/evaluation/maze/apf.yaml
+.venv/bin/python -m maexp --config configs/evaluation/maze/rrt.yaml
+.venv/bin/python -m maexp --config configs/evaluation/outdoor/apf.yaml
+.venv/bin/python -m maexp --config configs/evaluation/outdoor/rrt.yaml
 ```
 
 视频默认结束后询问是否打开；无交互终端时只保存。短程示例用于验证接入、运动与产物，算法效果应另用多种子、长程实验比较。
@@ -261,31 +238,16 @@ policy:
 
 ## 固定测试集批量评测
 
-[rrt_maze_map70.yaml](../configs/evaluation/rrt_maze_map70.yaml) 现在使用 `experiment.mode: evaluate`，按 `Final_testdata_mazes_test.pt` 的顺序评测 1000 个三车 episode。`test_id=0..9` 明确映射到 map70..map79，初始 `[x,y,speed,heading]` 完全采用 `text_set`；每个 episode 使用 `experiment.seed + 数据集索引`，最多 900 个物理步，超过 95% 覆盖率或全部车辆失效可提前结束。
-
-```yaml
-evaluation:
-  testset: ../../testset/Final_testdata_mazes_test.pt
-  map_names: [map70, map71, map72, map73, map74, map75, map76, map77, map78, map79]
-  start_index: 0
-  max_episodes: null  # null 为运行剩余全部样本；正整数用于截取窗口
-  save_step_logs: false  # 调试时设 true，额外保存 step_logs/<episode>.jsonl
-```
-
-数值参数参照原 `yaml/random_ft.yaml`：30 步重选目标、DWA 3×25 采样与 3 步预测、限速 6 m/s、12 m legacy 雷达、碰撞阈值 0.75 m、multi_para=4、障碍权重 100。RRT 使用旧代码针对 random YAML 的参数分支：clear_radius=10、cluster_radius=10、utility_radius=10、expand_distance=30、max_iterations=2000、max_candidates=100、均匀采样。场景和算法按本次请求设为 Maze/RRT，关闭 A*、图片和视频。
-
-RRT 使用新框架迁移实现，DWA 使用原始 env_v8 的终点评分和对数障碍惩罚。目标到达与重选由策略的 `reached_radius` 管理。
-
-`.pt` 读取依赖可选 PyTorch，使用 `map_location=cpu`，兼容当前已有的 PyTorch 1.9 环境；普通仿真及 `.npz` 测试集评测不强制依赖 PyTorch。测试集也支持包含同名 `text_set/test_id` 数组的无 pickle `.npz`。运行时使用安装了 PyTorch 和本包依赖的 Python：
+当前统一评测协议和配置目录见 [README 的统一评测说明](../README.md#4-学习策略与规划策略统一评测)。每个 `scene + policy` 仅保留一个 YAML，学习策略和规划策略共用 batch/simulation runner、固定测试集、seed、预算和指标。
 
 ```bash
-PYTHONPATH=/mnt/shaohao_zhu_nas_Bzone/code/MAexp/platform_next/src /mnt/data/cpfs/b5big/lerobot_navigation_data/GG-Nav/outputs/miniconda3/envs/maexp/bin/python -u -m maexp --config /mnt/shaohao_zhu_nas_Bzone/code/MAexp/platform_next/configs/evaluation/rrt_maze_map70.yaml
+PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/maze/vit_crossatt.yaml
+PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/random3/rrt.yaml
 ```
 
-结果位于 `runs/rrt_maze_testset/eval_<UTC>_<id>/`。新评测使用精简目录，不再创建 `episodes/`。根目录保存两份配置、metadata.json、episodes.jsonl 和 summary.json；metadata 集中记录测试集/各地图哈希、地图归一化、软件版本、源码哈希与模型来源。每组地图/初始状态/seed/状态/指标写入 episodes.jsonl，summary.json 逐组原子更新。可视化仅写入 `visualizations/episode_<index>_map<name>/`，PNG 和 exploration.mp4 直接同目录；开启 save_step_logs 才额外生成 step_logs。单组异常记录后继续，汇总单列失败数。后台日志/PID位于输出根目录。历史评测文件不迁移；单次 simulate 的输出不变。
+Maze 默认 600 步、20 步策略周期，Random3 默认 900 步、30 步策略周期。两者均使用 raycast_2d/map_points 与原始 DWA，不启用 A*。`evaluation.max_episodes: null` 遍历完整测试集，短测可在同一文件中设置为 1。原生 MARLlib checkpoint 可直接填入 `policy.model.checkpoint`，其 trial 目录需要保留 `params.json`；旧 `.pt` actor 仍可使用。
 
-默认不保存逐步状态、控制、目标与规划诊断，事后不能逐帧复盘控制决策；最终覆盖率、累计奖励、路径长度、85%/95%覆盖率首达步、碰撞与结束原因继续保存。开启 `evaluation.save_step_logs: true` 可保留逐步排查能力，不恢复重复配置文件。
-
+产物为批次配置、`metadata.json`、`episodes.jsonl`、`summary.json`，图片/视频和逐步日志按需开启。比较运行前检查 `metadata.evaluation_protocol.sha256` 是否一致，且检查失败回合数量。旧实验结果保留在原 runs 目录，不会被本轮配置整理覆盖。
 
 ## 单来源多地图数据采集
 
@@ -365,58 +327,15 @@ inputs, truth = sample['input'], sample['GT']
 
 完成采集后，按[从采集到预训练的数据准备流程](#从采集到预训练的数据准备流程)创建数据快照、配置数据来源并准备索引，再启动预训练。
 
-## 预训练 Maze 学习策略
+## 学习策略权重与评测
 
-`configs/evaluation/vit_crossatt_maze_map70.yaml` 使用 `checkpoints/checkpoint_maze` 的 `checkpoint-9900`，默认对 `Final_testdata_mazes_test.pt` 全部1000组进行评测（map70..79），基本参数对齐 ../../yaml/maze.yaml：每组最多600个物理步（30次决策×20步）、3车、legacy感知、DWA限速8m/s、预测3步、影响距离3m、障碍权重100，模型CUDA推理，A*关闭，评测不保存逐步图片或视频。
+[当前 Maze 配置](../configs/evaluation/maze/vit_crossatt.yaml) 默认读取原生 MARLlib checkpoint-6600，采用 raycast_2d、fit_map:true、600 步预算、20 步模型周期与原始 DWA。它与 Maze 的三个规划策略共享固定测试集和公共条件。
 
-```bash
-OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m maexp --config configs/evaluation/vit_crossatt_maze_map70.yaml
-```
+[Random3](../configs/evaluation/random3/vit_crossatt.yaml) 使用现有 Random actor，900 步预算、30 步周期、raycast_2d、3 步 DWA 预测、multi_para=3；[Indoor](../configs/evaluation/indoor/vit_crossatt.yaml) 与 [Outdoor](../configs/evaluation/outdoor/vit_crossatt.yaml) 保留 Random 权重及 fit_map:true，并分别与同场景规划配置对齐环境/导航。当前模板均默认 CPU 推理、关闭图片视频，需要加速时可调整 policy.model.device。
 
-命令在 `platform_next/` 下运行，解释器需有 PyTorch（可选安装 `pip install -e '.[learning]'`）；已验证 PyTorch1.9/Python3.8 和 PyTorch2.9/Python3.13。基础仿真不要求安装 PyTorch。结果写入 `runs/vit_crossatt_maze_testset/eval_.../`，结构与原固定测试集评测一致。后台启动日志和PID保存在该结果根目录。若运行单地图，删除 evaluation 块并设 experiment.mode:simulate，再选择地图和可视化参数；仍复用同一 runner。
+权重加载器支持原生 actor/预训练 `.pt`、旧 RLlib checkpoint 及新 MARLlib Tune checkpoint。Tune 的 checkpoint_N 目录或 checkpoint-N 文件需要对应 trial 的 params.json；加载器仅提取受限反序列化支持的权重，不重建 Ray 训练类。新 RL 适配器的 actor. 前缀会规范化，缺失/多余/形状错误的 actor 参数仍严格报错，输入契约 fit_map 必须匹配。
 
-```yaml
-policy:
-  name: vit_crossatt
-  model:
-    checkpoint: ../checkpoints/checkpoint_maze
-    device: cuda  # 支持 cpu / cuda；不可用的 CUDA 会明确报错
-  params:
-    replan_interval: 20
-    reached_radius: 1.5
-```
-
-`models/` 负责原网络和权重，`policies/learned/` 负责目标调度，`policies/preprocessors/vit_crossatt.py` 复用逐车历史并生成模型输入。支持3车同形权重，训练场景与运行场景可不同；启动日志明确输出checkpoint路径、training_scene与runtime_scene，metadata.policy_model保留权重/params哈希。`fit_map:false`（默认）沿用原125x125世界栅格、1m分辨率输入；`fit_map:true`按已知地图边界与原生分辨率累积独立观测，将完整历史图按x/y分别缩放到125x125，再按后轴位置居中。之后仍采用原124格裁剪、resize到128x128、数值编码与归一化。邻居只能通过通信条件进入位置通道和注意力特征。采集数据的全局画板与格式不受影响。
-
-跨场景示例 [Indoor](../configs/evaluation/vit_crossatt_indoor_Hometown.yaml) 和 [Outdoor](../configs/evaluation/vit_crossatt_outdoor_Boston_2_map.yaml) 均使用Random权重、CUDA推理，场景参数分别对齐原 `yaml/indoor.yaml` 和 `yaml/outdoor.yaml`，保留用户指定的5步DWA预测。Indoor每组最多600步、速度0.6m/s、雷达1m；Outdoor每组最多800步、速度6m/s、雷达20m；两者都每40步更新模型目标、使用legacy感知，开启A*并允许未知区域通行，每5步保存PNG。视频可另行开启。增加evaluation块与该场景固定初态的.pt/.npz即可走同一批量评测入口。逐项参数核对见 parameter_alignment.json（历史产物，当前工作区未提供：`runs/learned_scene_alignment/parameter_alignment.json`）。
-
-```yaml
-policy:
-  name: vit_crossatt
-  model:
-    checkpoint: ../checkpoints/checkpoint_random
-    device: cuda
-  preprocessor:
-    fit_map: true
-global_planner:
-  name: astar
-  params:
-    allow_unknown: true
-    replan_interval: 40
-    lookahead_distance: 5.0  # Outdoor；Indoor为0.5m
-```
-
-设地图边界为[xmin,xmax]×[ymin,ymax]，Lx=xmax-xmin、Ly=ymax-ymin；模型坐标为u=(x-xmin)×125/Lx、v=(y-ymin)×125/Ly。解码目标的局部位移分别乘Lx/125、Ly/125，再加车辆后轴世界坐标。矩形地图按两轴分别缩放，形状可能拉伸，逆变换保留原世界坐标。缩小时对观测通道最大池化以保留细墙，放大时最近邻；空闲/障碍落入同一格时障碍优先。policy只接收地图边界和分辨率，不接收完整地图内容。批量metadata.maps[map].policy_input记录实际边界、原生画板、两轴缩放比例和处理方式，模型来源仍集中存一次。
-
-此前关闭A*、使用原生场景基线参数时，Random权重在Hometown、Hainesburg、Boston_2、Austin_0各完成200步固定初态验证，无碰撞。输入/目标对照：Indoor（历史产物，当前工作区未提供：`runs/learned_cross_scene_validation/indoor/Hometown_inputs.png`）、Outdoor（历史产物，当前工作区未提供：`runs/learned_cross_scene_validation/outdoor/Boston_2_map_inputs.png`）。图左显示世界坐标目标和地图边界以便检查，右侧是三车实际网络输入；边界真值只用于该检查图，不输入policy。参数对齐并开启A*后，四张图又分别完成120步CPU验证，均无碰撞，见 最新验证报告（历史产物，当前工作区未提供：`runs/learned_astar_validation/verification.json`）。这是坐标与运行适配验证，尚未开展正式Indoor/Outdoor全量评测。
-
-模型按 YAML 的 replan_interval 做确定性推理（Maze 20步、Random3 30步、Indoor/Outdoor 40步），区域argmax与连续Gaussian均值经过旧版裁剪/解码，返回统一的世界坐标探索目标，DWA逐步控制。学习策略支持simulate/evaluation和可选A*，尚不支持collection块。A*按已知地图边界和实际分辨率建立独立观测栅格，不使用缩放后的125²模型网格或真实占据图；返回世界坐标途经点。越界/目标阻塞/无路时，复用同一runner的有界重试，从缓存logits中排除失败区域并选择下一候选，保持原推理周期和目标参考位置；候选耗尽则停车，等下次模型更新。start_blocked不归咎于目标。批量metadata.maps[map].navigation_grid记录真实导航网格。checkpoint和params哈希、训练场景、actor张量数与忽略的训练专用键记录在 metadata.policy_model（批量评测集中于根目录）。加载会完整验证120个actor张量；68个critic/mixer等训练张量不参与目标推理，无训练框架运行时依赖。
-
-[vit_crossatt_random3_map71.yaml](../configs/evaluation/vit_crossatt_random3_map71.yaml) 使用 checkpoint_random/checkpoint-8100 和 Final_testdata_randoms_test.pt 全部1000组（map71..80），基本参数对齐 yaml/random.yaml：每组最多900物理步、每30步决策、6m/s、12m legacy雷达、8000m通信范围、DWA影响距离2.25m、A*关闭。用户要求先排查碰撞后，将此配置的DWA预测从旧默认3步调整为5步（0.5秒）；其余车辆/传感器/模型参数保留。10步/30步的长预测在部分地图导致探索停滞，因此没有采用。每5步一张PNG，结束帧补存，每组完成后合成10fps MP4；图片采样间隔与DWA预测步数是独立设置。FFmpeg需在PATH中可用；后台启动脚本会补入当前机器已有的FFmpeg目录。详细参数映射和安全调参例外保存在 parameter_alignment.json（历史产物，当前工作区未提供：`runs/learned_random_validation/parameter_alignment.json`）。
-
-首次接入时的两张Maze预览（旧1000步/2.5m/s参数）（历史产物，当前工作区未提供：`runs/learned_maze_validation/maze_preview.png`）、运行报告（历史产物，当前工作区未提供：`runs/learned_maze_validation/runs_report.json`）、旧实现数值对齐（历史产物，当前工作区未提供：`runs/learned_maze_validation/legacy_python38.json`）。同输入的新旧网络输出、局部图转换和目标解码误差均为0；实际探索使用当前平台的感知、运动和DWA实现。详细记录见 [platform.md](../platform.md)。
-
-Maze 评测的历史参数映射见 maze_parameter_alignment.json（历史产物，当前工作区未提供：`runs/learned_maze_validation/maze_parameter_alignment.json`）。该实验的环境和 DWA 使用 NumPy CPU 实现，策略推理使用 CUDA；实际设备与进度以本次运行记录为准。
+确定性学习策略使用区域 argmax 与连续分布均值，观测转换、邻居通信和目标解码保持现有实现；外部调度、初态、地图选择、物理步进及指标全部复用规划策略的评测框架。运行元数据记录权重/参数哈希和输入契约。历史旧 DWA 与旧传感器的性能记录见 [platform.md](../platform.md)，不能直接代表当前统一协议下的结果。
 
 ## TaskExp 预训练（多目录、四来源）
 
@@ -545,7 +464,7 @@ CUDA_VISIBLE_DEVICES=0,1 bash platform_next/launch_marllib_vda2c.sh
 | 优化 | lr=0.0001、entropy_coeff=0.001、gamma=0.99 |
 | 保存 | 每 300 iteration 及训练结束时由 Tune 保存 |
 
-每次启动创建独立实验；启动配置副本在 `runs/configs/`，解析后的审计配置和版本在实验目录的 `config.resolved.yaml`、`runtime.json`，GPU 分配在 `gpu_assignment.json`。Tune 子目录保存 checkpoint、`params.json`、`result.json`、`progress.csv`、TensorBoard 日志。启动脚本只支持新实验，`rl.resume` 必须为 null。原生训练不额外导出 `actor.pt` 或生成 `latest.json`；平台学习策略可读取 Tune checkpoint 目录，评测时需对齐感知、DWA、`fit_map` 和决策间隔。
+每次启动创建独立实验；启动配置副本在 `runs/configs/`，解析后的审计配置和版本在实验目录的 `config.resolved.yaml`、`runtime.json`，GPU 分配在 `gpu_assignment.json`。Tune 子目录保存 checkpoint、`params.json`、`result.json`、`progress.csv`、TensorBoard 日志。启动脚本只支持新实验，`rl.resume` 必须为 null。原生训练不额外导出 `actor.pt` 或生成 `latest.json`；平台学习策略可直接读取 Tune 的 checkpoint_N 目录或 checkpoint-N 文件，并从父 trial 目录读取 params.json，评测时需对齐感知、DWA、`fit_map` 和决策间隔。
 
 兼容处理仅作用于 RL 进程及子进程。临时目录通过 `RAY_TMPDIR` 设置，脚本默认为 `/dev/shm`。
 

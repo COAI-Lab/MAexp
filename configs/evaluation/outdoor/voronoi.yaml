@@ -1,3 +1,5 @@
+# outdoor / voronoi: one reusable config; change checkpoint or evaluation window here.
+# Retained single-map comparison; all policies in this scene share environment/navigation settings.
 agents:
   count: 3
   geometry_resolution: 5
@@ -10,9 +12,9 @@ agents:
   model: vehicle
   occlusion_cosine: 0.989
   sensor:
-    free_space: ray_cells
     name: raycast_2d
     num_beams: 360
+    free_space: ray_cells
   wheelbase: 1.0
   width: 1.0
 environment:
@@ -21,7 +23,7 @@ environment:
   dt: 0.1
   map_name: Boston_2_map
   map_resolution: 1.5
-  map_root: ../../../map
+  map_root: ../../../../map
   max_steps: 5000
   reward:
     completion_bonus: 100.0
@@ -35,8 +37,8 @@ environment:
   use_all_points_collision: false
 experiment:
   mode: simulate
-  name: rrt_outdoor_Boston_2_astar_5000
-  output_dir: ../../runs/outdoor_planning_5000/rrt_Boston_2_map
+  name: outdoor_voronoi
+  output_dir: ../../../runs/evaluation/outdoor/voronoi
   seed: 4
 global_planner:
   name: astar
@@ -53,20 +55,16 @@ local_planner:
     prediction_steps: 10
     steering_samples: 25
 policy:
-  name: rrt
+  name: voronoi
   params:
     clear_radius: 3.0
     cluster_radius: 15.0
     goal_rejection_steps: 200
-    min_cluster_size: 1
+    min_cluster_size: 5
     random_goal: true
     reached_radius: 1.5
     replan_interval: 20
     utility_radius: 10.0
-    expand_distance: 5.0
-    max_iterations: 400
-    frontier_sample_probability: 0.2
-    max_candidates: 32
   preprocessor:
     name: pointcloud_grid
     origin:
@@ -83,17 +81,17 @@ schema_version: 1
 visualization:
   backend: matplotlib
   dpi: 100
-  enabled: true
+  enabled: false
   height: 7.0
   save_every_n_steps: 1
-  save_on_reset: true
+  save_on_reset: false
   show_goals: true
   show_ground_truth: false
   show_trajectories: true
   video:
-    enabled: true
+    enabled: false
     ffmpeg: ffmpeg
     fps: 10.0
-    open_on_finish: ask
+    open_on_finish: never
   view: global
   width: 8.0

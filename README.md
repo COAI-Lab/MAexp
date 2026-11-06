@@ -32,33 +32,20 @@ flowchart LR
 
 仿真支持 `maze`、`random`、`random2`、`random3`、`indoor`、`outdoor` 六类地图目录。基础环境支持配置车辆数量；**现有学习模型与 RL 接入按三车实现**，不能据此假定学习策略支持任意规模集群。
 
-## 先跑一次 CPU 探索
+## 先跑一次 CPU 评测
 
-以下命令从 `platform_next/` 目录执行。基础依赖为 Python ≥ 3.8、NumPy、PyYAML、Matplotlib，见 [pyproject.toml](pyproject.toml)。
+以下命令从本仓库根目录执行。先准备 `map/maze/map70..map79` 的 freespace、obstacles、boundary 三类 `.npy`，以及 `testset/Final_testdata_mazes_test.pt`，并按本机位置修改 YAML 路径。`.pt` 测试集需要 PyTorch，基础仿真仍可只使用 NumPy。
+
+**第一次运行先将 `configs/evaluation/maze/voronoi.yaml` 的 `evaluation.max_episodes` 改为 `1`**；完整测试时恢复为 `null`。
 
 ```bash
-cd /path/to/MAexp/platform_next
+cd /path/to/MAexp-platform-next
 python -m venv .venv
-.venv/bin/python -m pip install -e .
-.venv/bin/python -m maexp --config configs/evaluation/voronoi_maze_map70_raycast_1000.yaml
+.venv/bin/python -m pip install -e '.[learning]'
+.venv/bin/python -m maexp --config configs/evaluation/maze/voronoi.yaml
 ```
 
-该示例使用 **Maze map70、三辆车、360 束二维雷达、Voronoi 目标分配和 DWA 控制**，在 CPU 上运行，最多 1000 个物理步；满足终止条件时提前结束。它会保存逐步探索图，控制台打印输出目录与最终摘要。第一遍可先查看 `summary.json` 和最后一张 PNG，再按需检查逐步日志。
-
-运行前需准备地图。示例配置的 `environment.map_root: ../../../map` 指向 MAexp 根目录的 `map/`，至少需要：
-
-```text
-MAexp/
-├── map/maze/
-│   ├── map70_freespace.npy
-│   ├── map70_obstacles.npy
-│   └── map70_boundary.npy
-└── platform_next/
-    ├── configs/
-    └── src/maexp/
-```
-
-三个 `.npy` 文件是有限数值点云，形状为 `(N,2)` 或 `(N,3)`；三维数据要求 `z=0`。环境只读加载地图。地图文件不由安装命令生成，缺少时需要先补齐资源。
+该配置在 CPU 上使用三车、360 束 raycast_2d、Voronoi 和原始 DWA，每回合最多 600 个物理步，地图与初态来自固定测试集。默认关闭图片与视频，先查看输出目录的 `summary.json` 和 `episodes.jsonl`。地图是有限数值平面点云 `(N,2)` 或 `(N,3)`，三维数据要求 z=0；地图、测试集不随安装自动生成。
 
 **YAML 内的资源路径相对 YAML 所在目录解析**，包括地图、输出目录、测试集和权重。也可从其他工作目录启动并传入配置的绝对路径。后文命令除另有说明外仍从 `platform_next/` 执行。
 
@@ -136,16 +123,16 @@ A* 的 `goal_blocked/no_path` 会回传策略，触发失败目标禁选和有�
 
 | 想运行的实验 | 配置示例 |
 | --- | --- |
-| Voronoi：Maze / Random3 / Indoor / Outdoor | [Maze](configs/evaluation/voronoi_maze_map70_raycast_1000.yaml)、[Random3](configs/evaluation/voronoi_random3_map71_1000.yaml)、[Indoor](configs/evaluation/voronoi_indoor_Hometown_1000.yaml)、[Outdoor + A*](configs/evaluation/voronoi_outdoor_Boston_2_map_astar_5000.yaml) |
-| APF：单图探索 | [Maze](configs/evaluation/apf_maze_map70.yaml)、[Outdoor + A*](configs/evaluation/apf_outdoor_Boston_2_map_astar_5000.yaml) |
-| RRT：固定测试集 / 单图探索 | [Maze 测试集](configs/evaluation/rrt_maze_map70.yaml)、[Outdoor + A*](configs/evaluation/rrt_outdoor_Boston_2_map_astar_5000.yaml) |
-| ViT cross-attention 学习策略 | [Maze 测试集](configs/evaluation/vit_crossatt_maze_map70.yaml)、[Random3 测试集](configs/evaluation/vit_crossatt_random3_map71.yaml)、[Indoor](configs/evaluation/vit_crossatt_indoor_Hometown.yaml)、[Outdoor](configs/evaluation/vit_crossatt_outdoor_Boston_2_map.yaml) |
+| Voronoi：Maze / Random3 / Indoor / Outdoor | [Maze](configs/evaluation/maze/voronoi.yaml)、[Random3](configs/evaluation/random3/voronoi.yaml)、[Indoor](configs/evaluation/indoor/voronoi.yaml)、[Outdoor + A*](configs/evaluation/outdoor/voronoi.yaml) |
+| APF | [Maze](configs/evaluation/maze/apf.yaml)、[Random3](configs/evaluation/random3/apf.yaml)、[Outdoor](configs/evaluation/outdoor/apf.yaml) |
+| RRT | [Maze](configs/evaluation/maze/rrt.yaml)、[Random3](configs/evaluation/random3/rrt.yaml)、[Outdoor](configs/evaluation/outdoor/rrt.yaml) |
+| ViT cross-attention 学习策略 | [Maze 测试集](configs/evaluation/maze/vit_crossatt.yaml)、[Random3 测试集](configs/evaluation/random3/vit_crossatt.yaml)、[Indoor](configs/evaluation/indoor/vit_crossatt.yaml)、[Outdoor](configs/evaluation/outdoor/vit_crossatt.yaml) |
 | 小规模数据采集 | [Maze](configs/collection/voronoi_maze_collect.yaml)、[Random3](configs/collection/voronoi_random3_collect.yaml)、[Indoor](configs/collection/voronoi_indoor_collect.yaml)、[Outdoor](configs/collection/voronoi_outdoor_collect.yaml) |
 | Maze 训练地图批量采集 | [map0–69，目标 5000 个达标回合](configs/collection/voronoi_maze_0_69_collect_5000_w8.yaml) |
 | TaskExp 预训练 | [四来源](configs/pretrain/pretrain_taskexp_four_sources.yaml)、[全量 Maze](configs/pretrain/pretrain_taskexp_maze_all_8gpu.yaml) |
 | VDA2C 强化学习 | [Maze 原生 MARLlib](configs/rl/vda2c_maze.yaml) |
 
-**文件名不决定运行模式。** 例如 `rrt_maze_map70.yaml` 当前运行整个固定测试集；正式评测可能包含 1000 回合。开始长任务前请核对 mode、地图、回合数量、最大步数及可视化设置。
+**每个 scene + policy 只有一份评测配置。** Maze/Random3 使用固定测试集的全部回合；Indoor/Outdoor 保留现有单图对照。切换权重直接修改同一文件中的 `policy.model.checkpoint`，短测使用 `evaluation.max_episodes`，不再按地图、步数或 checkpoint 编号复制模板。
 
 更换场景时还要核对地图分辨率、车辆尺度、感知量程与 planner 安全间距。传统策略的 `policy.preprocessor.origin/shape/resolution` 是显式工作区，需覆盖量测范围；不能只改地图名。
 
@@ -221,16 +208,46 @@ local_planner:
 
 RL 每个完整回合结束时打印 `event: rl_episode_end` JSON，包含采样/评估阶段、worker、地图、覆盖率、奖励、步数、碰撞数与结束原因。
 
-### 4. 将 actor 放回统一评测入口
+### 4. 学习策略与规划策略统一评测
 
-在 `vit_crossatt` 配置中将 `policy.model.checkpoint` 指向导出的 `actor.pt` 或 `best_actor.pt`，并令 `policy.preprocessor.fit_map` 与训练契约一致；感知、车辆、DWA 和决策间隔也应按比较目的对齐。
+所有策略通过同一条 `python -m maexp --config ...` 入口运行。固定测试集共用 `run_batch → run_simulation`，使用同一地图映射、初态、seed 规则和指标归约。学习策略只在模型加载和目标生成处不同，没有独立的学习评测循环。
 
-```bash
-# 使用已安装本包及 PyTorch 的解释器。
-python -m maexp --config configs/evaluation/vit_crossatt_maze_map70.yaml
+```text
+configs/evaluation/
+├── maze/       # voronoi.yaml / apf.yaml / rrt.yaml / vit_crossatt.yaml
+├── random3/    # voronoi.yaml / apf.yaml / rrt.yaml / vit_crossatt.yaml
+├── indoor/     # voronoi.yaml / vit_crossatt.yaml
+└── outdoor/    # voronoi.yaml / apf.yaml / rrt.yaml / vit_crossatt.yaml
 ```
 
-现成学习策略配置需要对应权重；`.pt` 测试集依赖 PyTorch，测试集也支持同名 `text_set/test_id` 数组的 `.npz`。`evaluation.map_names` 定义测试集地图编号到实际地图名的映射；`start_index/max_episodes` 可截取评测窗口。各算法配置的默认参数并不完全相同，严格比较时需统一环境与控制设置。
+[当前 Maze 学习评测 YAML](configs/evaluation/maze/vit_crossatt.yaml) 默认直接引用已验证的 MARLlib `checkpoint-6600`，`fit_map: true`。无需先手动导出 actor；原生 Tune checkpoint 文件或其 `checkpoint_N/` 目录、历史 RLlib checkpoint、原生 actor `.pt` 和预训练 `.pt` 均沿用统一权重加载器。Tune 的 `params.json` 从 trial 目录读取，`actor.` 前缀在内存中转换；所有 actor 参数严格加载。多个 checkpoint 的 trial 根目录不会自动选择“最新”权重。
+
+```bash
+# 从本仓库根目录运行，选择已具备 PyTorch 的解释器。
+PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/maze/vit_crossatt.yaml
+PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/maze/voronoi.yaml
+PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/random3/apf.yaml
+```
+
+| 公共条件 | Maze | Random3 |
+| --- | --- | --- |
+| 固定测试集 | Final_testdata_mazes_test.pt，map70–79 | Final_testdata_randoms_test.pt，map71–80 |
+| 基础 seed | 4，回合 seed = 4 + 测试集索引 | 同左 |
+| 物理预算 / 策略周期 | 600 步 / 20 步 | 900 步 / 30 步 |
+| 车辆速度 / 雷达范围 / 通信范围 | 8 / 10 / 800 m | 6 / 12 / 8000 m |
+| 传感器 | raycast_2d，360 束，map_points | 同左 |
+| DWA | 原始实现，3×25 候选，3 步预测，multi_para=4 | 同左，multi_para=3 |
+| 全局规划 / 可视化 | A* 关闭，图片视频默认关闭 | 同左 |
+
+四种策略的环境、车辆、奖励、终止规则、DWA、测试窗口和策略周期保持一致。策略自己的预处理、通信融合与提前重选机制仍属于算法差异；学习模型的 `fit_map` 必须符合权重契约。Random3 使用已有 Random 权重，改用统一射线感知后的性能需要重新评测。这里的统一传感器是本次确定的新对照协议，不声称逐位复现旧平台。
+
+规划参数参考旧平台 `yaml/maze_ft.yaml`、`yaml/random_ft.yaml` 和 `env_v8_ft.py:add_ft_config`。Maze/Random 的 RRT 聚类半径分别为 3/10，扩展距离为 20/30；Voronoi 聚类半径为 15/3；APF 吸引系数为 1/5，智能体排斥系数为 1/10，重复访问惩罚为 5/15。旧 Maze APF 的 `clear_disk:false` 对应 `clear_radius:0`，取消近处前沿排除；直接套用旧半径 15 会过滤 10 米雷达内的目标。Random 的半径保留 10。旧 `clear_disk:true` 对未知地图的修改、随机备用目标细节和旧 RRT 的搜索实现没有重新引入，因此算法实现仍以当前平台为准。
+
+Indoor/Outdoor 保留 Hometown/Boston_2 的单图模式，并把同场景已有策略的公共设置对齐到 Voronoi 场景基线：Indoor 1000 步、不启用 A*；Outdoor 5000 步、启用相同 A*。这两类尚无正式固定测试集模板，可先用共同 seed 比较同一个初态。
+
+每个批量评测的 `metadata.json` 保存 `evaluation_protocol.sha256` 和对应条件，涵盖测试集及地图内容哈希、测试窗口、seed、传感器、车辆、奖励、预算、导航和策略周期。对比时先确认指纹一致，同时检查 `completed/failed`；策略名称和权重不进入公共条件指纹。`episodes.jsonl` 保留每回合覆盖率、奖励、路径和碰撞等指标，汇总仍使用原有统计口径。单图模式继续使用共同的仿真 runner 和原有 summary。
+
+第一次验证可在同一 YAML 中设置 `evaluation.max_episodes: 1`，完整评测恢复为 `null`。修改预算或传感器时应同步修改该场景全部对照配置；回归测试会检查这些公共条件是否一致。
 
 ## 依赖与 CPU / GPU 分工
 

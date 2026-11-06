@@ -5,6 +5,7 @@ from contextlib import nullcontext
 import hashlib
 import io
 import json
+import math
 from pathlib import Path
 import pickle
 import pickletools
@@ -23,9 +24,19 @@ def resolve_checkpoint(path):
         raise ValueError('Missing model checkpoint: ' + str(path))
     if path.suffix.lower() in ('.pt', '.pth'):
         return path
-    if not (path.parent / 'params.json').is_file():
-        raise ValueError('Legacy checkpoint requires adjacent params.json')
+    _params_path(path)
     return path
+
+
+def _params_path(path):
+    """Support copied legacy checkpoints and native Tune checkpoint_N directories."""
+    adjacent = path.parent / 'params.json'
+    if adjacent.is_file():
+        return adjacent
+    trial = path.parent.parent / 'params.json'
+    if path.parent.name.startswith('checkpoint_') and trial.is_file():
+        return trial
+    raise ValueError('Checkpoint requires params.json beside the file or in its Tune trial directory')
 
 
 class _NoFilter:
@@ -80,16 +91,32 @@ def checkpoint_profile(path):
     path = resolve_checkpoint(path)
     if path.suffix.lower() in ('.pt', '.pth'):
         return _tensor_checkpoint(path)[1]
-    params_raw = (path.parent / 'params.json').read_bytes()
+    params_path = _params_path(path)
+    params_raw = params_path.read_bytes()
     custom = json.loads(params_raw).get('model', {}).get('custom_model_config', {})
-    scene = custom.get('env_args', {}).get('scene')
+    env_args = custom.get('env_args', {})
+    native = 'config' in env_args
+    scene = env_args.get('scene')
     if (custom.get('model_arch_args', {}).get('core_arch') != 'vit_crossatt' or
             custom.get('num_agents') != 3 or
-            custom.get('env_args', {}).get('region') != 8):
+            (not native and env_args.get('region') != 8)):
         raise ValueError('Checkpoint params must describe the three-agent vit_crossatt profile')
-    return {'params_sha256': hashlib.sha256(params_raw).hexdigest(),
+    metadata = {'params_sha256': hashlib.sha256(params_raw).hexdigest(), 'params_path': str(params_path),
             'architecture': 'vit_crossatt', 'training_algorithm': custom.get('algorithm'),
             'training_num_agents': custom['num_agents'], 'training_scene': scene}
+    if native:
+        fit_map, threshold = custom.get('fit_map'), custom.get('region_threshold')
+        if (type(fit_map) is not bool or type(threshold) not in (int, float) or
+                not math.isfinite(threshold) or threshold <= 0):
+            raise ValueError('Native checkpoint requires valid fit_map and region_threshold')
+        scene = env_args['config'].get('environment_config', {}).get('environment', {}).get('scene')
+        if not isinstance(scene, str) or not scene:
+            raise ValueError('Native checkpoint requires its training scene')
+        metadata.update(training_scene=scene, training_scenes=[scene], region_threshold=threshold,
+                        input_contract=dict(fit_map=fit_map, model_shape=[125, 125],
+                                            image_shape=[3, 128, 128], history='individual',
+                                            crop_reference='rear_axle'))
+    return metadata
 
 
 def read_checkpoint(path):
@@ -100,7 +127,7 @@ def read_checkpoint(path):
     worker = None
     try:
         for op, arg, _ in pickletools.genops(raw):
-            if op.name in ('BINBYTES', 'BINBYTES8') and isinstance(arg, bytes) and arg.startswith(b'\x80'):
+            if op.name in ('SHORT_BINBYTES', 'BINBYTES', 'BINBYTES8') and isinstance(arg, bytes) and arg.startswith(b'\x80'):
                 worker = arg
                 break
         if worker is None:
@@ -115,6 +142,19 @@ def read_checkpoint(path):
     metadata = {'checkpoint_path': str(path), 'checkpoint_sha256': hashlib.sha256(raw).hexdigest(),
                 'format': 'rllib_legacy'}
     metadata.update(checkpoint_profile(path))
+    if 'input_contract' in metadata:
+        # The native RL adapter wraps the shared actor as model.actor. Keep
+        # critic/mixer keys for the existing strict actor loader to audit.
+        if not any(key.startswith('actor.') for key in weights):
+            raise ValueError('Native checkpoint has no actor-prefixed weights')
+        normalized = {}
+        for key, value in weights.items():
+            name = key[len('actor.'):] if key.startswith('actor.') else key
+            if name in normalized:
+                raise ValueError('Duplicate actor weight: ' + name)
+            normalized[name] = value
+        weights = normalized
+        metadata['format'] = 'rllib_native'
     return weights, metadata
 
 
@@ -143,9 +183,9 @@ def load_actor(path, device='cpu'):
     if device not in ('cpu', 'cuda'):
         raise ValueError('policy.model.device supports cpu or cuda')
     path = resolve_checkpoint(path)
-    params = path.parent / 'params.json'
+    params = None if path.suffix.lower() in ('.pt', '.pth') else _params_path(path)
     model, metadata = _load_actor(str(path), (path.stat().st_size, path.stat().st_mtime_ns),
-                                 ((params.stat().st_size, params.stat().st_mtime_ns) if params.is_file() else None), device)
+                                 ((str(params), params.stat().st_size, params.stat().st_mtime_ns) if params else None), device)
     return model, dict(metadata)
 
 

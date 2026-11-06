@@ -1,13 +1,54 @@
 """Sequential, reproducible evaluation using the native simulation runner."""
 
 import inspect
+from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 
 import numpy as np
 
 from maexp.core.config import ConfigError
-from maexp.runners.simulation import _EpisodeMetrics, run_simulation
+from maexp.envs.maps import PointCloudMap
+from maexp.runners.simulation import _EpisodeMetrics, _navigation_grid, run_simulation
+
+
+def _file_sha256(path):
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def evaluation_protocol(config, testset_sha256):
+    """Record policy-independent conditions shared by comparable evaluations."""
+    environment = deepcopy(config['environment'])
+    map_root = Path(environment.pop('map_root'))
+    environment.pop('map_name', None)  # The ordered testset mapping selects maps.
+    agents = deepcopy(config['agents'])
+    agents.pop('initial_states', None)  # Initial states come from the testset.
+    settings = config['evaluation']
+    maps = {name: {part: _file_sha256(map_root / environment['scene'] / (name + '_' + part + '.npy'))
+                   for part in ('freespace', 'obstacles', 'boundary')}
+            for name in settings['map_names']}
+    params = config['policy'].get('params', {})
+    conditions = dict(schema_version=1, testset_sha256=testset_sha256, map_sha256=maps,
+                      map_names=settings['map_names'], start_index=settings['start_index'],
+                      max_episodes=settings['max_episodes'], seed=config['experiment']['seed'],
+                      environment=environment, agents=agents, local_planner=config['local_planner'],
+                      global_planner=config['global_planner'], runtime=config['runtime'],
+                      policy_timing={key: params.get(key) for key in ('replan_interval', 'reached_radius')})
+    if config['global_planner']['name'] == 'astar':
+        conditions['navigation_grids'] = {}
+        for name in settings['map_names']:
+            map_data = PointCloudMap.load(map_root, environment['scene'], name, environment['map_resolution'])
+            grid, bounds = _navigation_grid(config, map_data)
+            conditions['navigation_grids'][name] = dict(
+                grid=deepcopy(grid), map_bounds=None if bounds is None else bounds.tolist())
+    digest = hashlib.sha256(json.dumps(conditions, sort_keys=True, separators=(',', ':'),
+                                      allow_nan=False).encode()).hexdigest()
+    return dict(sha256=digest, conditions=conditions)
 
 
 def _numeric_array(value, name):

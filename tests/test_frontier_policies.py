@@ -55,6 +55,16 @@ class FrontierLifecycleTests(unittest.TestCase):
 
 
 class AdditionalPolicyRunTests(unittest.TestCase):
+    def test_apf_can_disable_nearby_frontier_filter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = planning_fixture(Path(tmp), visualize=False)
+            values = yaml.safe_load(path.read_text())
+            values['policy']['name'] = 'apf'
+            values['policy']['params']['clear_radius'] = 0.
+            path.write_text(yaml.safe_dump(values))
+            config = load_config(path)
+            self.assertEqual(config['policy']['params']['clear_radius'], 0.)
+
     def test_both_algorithms_run_with_optional_astar_and_render_invariant(self):
         for name in ('apf', 'rrt'):
             for global_name in ('none', 'astar'):
@@ -75,7 +85,7 @@ class AdditionalPolicyRunTests(unittest.TestCase):
                     self.assertEqual(log, events(run_simulation(config)))
 
     def test_algorithm_parameters_are_strictly_validated(self):
-        cases = [('apf', 'k_attract', 0), ('apf', 'k_agents', -1),
+        cases = [('apf', 'clear_radius', -1), ('apf', 'k_attract', 0), ('apf', 'k_agents', -1),
                  ('apf', 'agent_influence_radius', 0), ('apf', 'num_iters', True),
                  ('apf', 'repeat_penalty', float('nan')), ('apf', 'max_clusters', 0),
                  ('rrt', 'expand_distance', 0), ('rrt', 'max_iterations', 0),

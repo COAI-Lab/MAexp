@@ -36,6 +36,14 @@ def choose(policy, free, targets, states, active=None, obstacles=None):
 
 
 class APFTests(unittest.TestCase):
+    def test_zero_clear_radius_keeps_nearby_frontiers_available(self):
+        points = [[x, y] for x in range(2, 10) for y in range(2, 10)]
+        observation = cloud_batch([points], positions=[[5.5, 5.5, 0., 0.]])
+        filtered = APFPolicy(policy_config(clear_radius=15.), 1, seed=7)
+        self.assertFalse(filtered.act(observation).valid[0])
+        unfiltered = APFPolicy(policy_config(clear_radius=0.), 1, seed=7)
+        self.assertTrue(unfiltered.act(observation).valid[0])
+
     def test_geodesic_field_reaches_frontier_around_obstacle_detour(self):
         free = np.zeros((7, 7), dtype=bool)
         free[1, 1:6] = True

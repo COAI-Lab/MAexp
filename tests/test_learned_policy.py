@@ -53,8 +53,8 @@ class CheckpointTests(unittest.TestCase):
 
 
 class LearnedConfigTests(unittest.TestCase):
-    def test_random_profile_allows_other_weights_and_keeps_reference_parameters(self):
-        path = CHECKPOINT.parents[1] / 'configs/evaluation/vit_crossatt_random3_map71.yaml'
+    def test_random_profile_allows_other_weights_and_keeps_shared_scene_parameters(self):
+        path = CHECKPOINT.parents[1] / 'configs/evaluation/random3/vit_crossatt.yaml'
         config = load_config(path)
         self.assertEqual(config['environment']['scene'], 'random3')
         self.assertEqual(config['environment']['max_steps'], 900)
@@ -62,11 +62,11 @@ class LearnedConfigTests(unittest.TestCase):
         self.assertEqual(config['agents']['max_speed'], 6.)
         self.assertEqual(config['agents']['lidar_range'], 12.)
         self.assertEqual(config['policy']['params']['replan_interval'], 30)
-        self.assertEqual(config['local_planner']['params']['multi_para'], 4.)
-        self.assertEqual(config['local_planner']['params']['prediction_steps'], 5)
+        self.assertEqual(config['local_planner']['params']['multi_para'], 3.)
+        self.assertEqual(config['local_planner']['params']['prediction_steps'], 3)
         self.assertEqual(config['global_planner']['name'], 'none')
-        self.assertEqual(config['visualization']['save_every_n_steps'], 5)
-        self.assertTrue(config['visualization']['video']['enabled'])
+        self.assertEqual(config['visualization']['save_every_n_steps'], 1)
+        self.assertFalse(config['visualization']['video']['enabled'])
         self.assertEqual(config['evaluation']['map_names'], ['map'+str(i) for i in range(71, 81)])
         with tempfile.TemporaryDirectory() as directory:
             values = deepcopy(dict(config))

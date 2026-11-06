@@ -1,6 +1,5 @@
-# Scenario settings follow ../../../yaml/outdoor.yaml; Random-trained actor with fit_map:true.
-# Budget=max_global_step*local_step. DWA horizon retains user-selected5 steps.
-# A* follows world-coordinate goals on the native map grid; unknown cells are allowed.
+# outdoor / vit_crossatt: one reusable config; change checkpoint or evaluation window here.
+# Retained single-map comparison; all policies in this scene share environment/navigation settings.
 agents:
   count: 3
   geometry_resolution: 5
@@ -8,22 +7,24 @@ agents:
   length: 1.5
   lidar_range: 20.0
   max_acceleration: 2.0
-  max_speed: 6.0
+  max_speed: 8.0
   max_steering_angle: 1.0471975511965976
   model: vehicle
   occlusion_cosine: 0.989
   sensor:
-    name: legacy
+    name: raycast_2d
+    num_beams: 360
+    free_space: ray_cells
   wheelbase: 1.0
   width: 1.0
 environment:
-  collision_threshold: 0.75
-  communication_range: 80.0
+  collision_threshold: 1.1
+  communication_range: 800.0
   dt: 0.1
   map_name: Boston_2_map
   map_resolution: 1.5
-  map_root: ../../../map
-  max_steps: 800
+  map_root: ../../../../map
+  max_steps: 5000
   reward:
     completion_bonus: 100.0
     failure_penalty: 200.0
@@ -32,32 +33,32 @@ environment:
     overlap_weight: 0.01
     time_weight: 1.0
   scene: outdoor
-  termination_coverage: 0.95
+  termination_coverage: 1.0
   use_all_points_collision: false
 experiment:
   mode: simulate
-  name: vit_crossatt_outdoor_Boston_2_map
-  output_dir: ../../runs/vit_crossatt_outdoor
+  name: outdoor_vit_crossatt
+  output_dir: ../../../runs/evaluation/outdoor/vit_crossatt
   seed: 4
 global_planner:
   name: astar
   params:
     allow_unknown: true
-    replan_interval: 40
     lookahead_distance: 5.0
-    obstacle_inflation_radius: 0.75
+    obstacle_inflation_radius: 2.3
+    replan_interval: 20
 local_planner:
   name: dwa
   params:
     acceleration_samples: 3
-    obstacle_weight: 100.0
-    prediction_steps: 5
-    steering_samples: 21
+    obstacle_weight: 3.0
+    prediction_steps: 10
+    steering_samples: 25
 policy:
   name: vit_crossatt
   model:
-    checkpoint: ../../checkpoints/checkpoint_random
-    device: cuda
+    checkpoint: ../../../checkpoints/checkpoint_random
+    device: cpu
   preprocessor:
     name: vit_crossatt
     origin:
@@ -70,7 +71,7 @@ policy:
     sharing: none
     fit_map: true
   params:
-    replan_interval: 40
+    replan_interval: 20
     reached_radius: 1.5
 runtime:
   simulation_device: cpu
@@ -78,10 +79,10 @@ schema_version: 1
 visualization:
   backend: matplotlib
   dpi: 100
-  enabled: true
+  enabled: false
   height: 7.0
-  save_every_n_steps: 5
-  save_on_reset: true
+  save_every_n_steps: 1
+  save_on_reset: false
   show_goals: true
   show_ground_truth: false
   show_trajectories: true

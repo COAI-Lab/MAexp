@@ -80,7 +80,7 @@ def _run_episode(config, job, directory, simulate, metadata=None):
 
 
 def run_batch(config, simulate=None):
-    from maexp.runners.evaluation import _atomic_json, load_testset
+    from maexp.runners.evaluation import _atomic_json, load_testset, evaluation_protocol
     if config['runtime']['simulation_device'] == 'cuda':
         from maexp.agents.cuda_raycast import load_cuda_library
         load_cuda_library()  # Fail once before an unbounded target retry loop.
@@ -122,6 +122,7 @@ def run_batch(config, simulate=None):
                 digest.update(chunk)
         metadata.update(testset=str(testset), testset_sha256=digest.hexdigest(), dataset_count=len(states),
                         start_index=start, map_names=names, seed_rule='experiment.seed + dataset index')
+        metadata['evaluation_protocol'] = evaluation_protocol(config, digest.hexdigest())
     total = None if target is not None else len(jobs)
     metadata['episode_count'] = 0 if target is not None else total
     if not collect:

@@ -1,15 +1,15 @@
-# Basic settings follow ../../../yaml/random.yaml, using its map71..80 test split.
-# max_global_step=30 decisions * local_step=30 = 900 physical steps.
-# DWA uses original env_v8 scoring; this scene retains prediction_steps=5 (0.5s).
-# Vehicle/sensor settings follow the reference; obstacle_weight=100, A* disabled.
+# random3 / vit_crossatt: one reusable config; change checkpoint or evaluation window here.
+# Shared testset, seed, raycast_2d/map_points, dynamics, DWA and decision interval across policies.
+# Reference: original yaml/random_ft.yaml and env_v8_ft.add_ft_config.
 schema_version: 1
 experiment:
-  name: vit_crossatt_random3_testset
+  name: random3_vit_crossatt
   seed: 4
-  output_dir: ../../runs/vit_crossatt_random3_testset
+  output_dir: ../../../runs/evaluation/random3/vit_crossatt
+  mode: evaluate
 environment:
   scene: random3
-  map_root: ../../../map
+  map_root: ../../../../map
   map_name: map71
   map_resolution: 1.0
   dt: 0.1
@@ -39,16 +39,22 @@ agents:
   lidar_range: 12.0
   occlusion_cosine: 0.989
   sensor:
-    name: legacy
+    name: raycast_2d
+    num_beams: 360
+    free_space: map_points
 policy:
   name: vit_crossatt
   model:
-    checkpoint: ../../checkpoints/checkpoint_random
-    device: cuda
+    checkpoint: ../../../checkpoints/checkpoint_random
+    device: cpu
   preprocessor:
     name: vit_crossatt
-    origin: [0.0, 0.0]
-    shape: [125, 125]
+    origin:
+    - 0.0
+    - 0.0
+    shape:
+    - 125
+    - 125
     resolution: 1.0
     sharing: none
   params:
@@ -59,18 +65,19 @@ local_planner:
   params:
     acceleration_samples: 3
     steering_samples: 25
-    prediction_steps: 5
+    prediction_steps: 3
+    multi_para: 3.0
     obstacle_weight: 100.0
 global_planner:
   name: none
 runtime:
   simulation_device: cpu
 visualization:
-  enabled: true
+  enabled: false
   backend: matplotlib
   view: global
-  save_on_reset: true
-  save_every_n_steps: 5
+  save_on_reset: false
+  save_every_n_steps: 1
   show_ground_truth: false
   show_trajectories: true
   show_goals: true
@@ -78,13 +85,23 @@ visualization:
   height: 8.0
   dpi: 120
   video:
-    enabled: true
+    enabled: false
     fps: 10.0
     ffmpeg: ffmpeg
     open_on_finish: never
 evaluation:
-  testset: ../../../testset/Final_testdata_randoms_test.pt
-  map_names: [map71, map72, map73, map74, map75, map76, map77, map78, map79, map80]
+  testset: ../../../../testset/Final_testdata_randoms_test.pt
+  map_names:
+  - map71
+  - map72
+  - map73
+  - map74
+  - map75
+  - map76
+  - map77
+  - map78
+  - map79
+  - map80
   start_index: 0
   max_episodes: null
   save_step_logs: false
