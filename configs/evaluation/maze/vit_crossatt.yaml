@@ -1,5 +1,5 @@
 # maze / vit_crossatt: one reusable config; change checkpoint or evaluation window here.
-# Shared testset, seed, raycast_2d/map_points, dynamics, DWA and decision interval across policies.
+# Shared testset, seed, raycast_2d/map_points, dynamics, DWA across policies. Planning period: 15; learned period: 20.
 # Reference: original yaml/maze_ft.yaml and env_v8_ft.add_ft_config.
 schema_version: 1
 experiment:

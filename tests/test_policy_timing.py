@@ -1,5 +1,6 @@
 """Fixed evaluation cadence and optional event-driven collection decisions."""
 from copy import deepcopy
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
@@ -30,10 +31,11 @@ class PolicyTimingTests(unittest.TestCase):
         self.assertEqual(policy.last_decision_step,0)
 
     def test_fixed_ticks_hold_reached_goals_but_receive_new_neighbor_information(self):
-        for name in ('voronoi', 'apf', 'rrt'):
-            with self.subTest(name=name):
+        for name, interval in product(('voronoi', 'apf', 'rrt'), (15, 20)):
+            with self.subTest(name=name, interval=interval):
                 config = policy_config();config['name'] = name
                 config['params']['async_replan'] = False
+                config['params']['replan_interval'] = interval
                 policy = build_policy(config, 2, 4)
                 seen = []
                 def allocate(grid, states, active, previous, locked, excluded=None):
@@ -42,14 +44,14 @@ class PolicyTimingTests(unittest.TestCase):
                     return states[:, :2].copy(), active.copy(), 0, grid.world_to_cells(states[:, :2])
                 policy._allocate = allocate
                 first = policy.act(cloud_batch([[[2, 2]], [[8, 4]]], positions=[[2.,2.,0.,0.],[8.,4.,0.,0.]]))
-                for step in range(1,20):
+                for step in range(1,interval):
                     current = policy.act(cloud_batch([[], [[9,5]]], positions=[[2.,2.,0.,0.],[9.,4.,0.,0.]],
                                                     links=[[0,1],[1,0]], step=step))
                     self.assertEqual(current.revision, first.revision)
                     np.testing.assert_array_equal(current.values, first.values)
                 self.assertEqual(len(seen), 2)  # Initial disconnected groups only.
                 self.assertTrue(policy.preprocessor.free[0,9,5])
-                policy.act(cloud_batch([[], []],positions=[[2.,2.,0.,0.],[9.,4.,0.,0.]],links=[[0,1],[1,0]],step=20))
+                policy.act(cloud_batch([[], []],positions=[[2.,2.,0.,0.],[9.,4.,0.,0.]],links=[[0,1],[1,0]],step=interval))
                 self.assertEqual(len(seen), 3)
                 self.assertTrue(seen[-1][0][9,5])
                 np.testing.assert_array_equal(seen[-1][1][1,:2], [9.,4.])

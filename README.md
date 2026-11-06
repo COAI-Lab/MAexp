@@ -233,19 +233,19 @@ PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/random3/
 | --- | --- | --- |
 | 固定测试集 | Final_testdata_mazes_test.pt，map70–79 | Final_testdata_randoms_test.pt，map71–80 |
 | 基础 seed | 4，回合 seed = 4 + 测试集索引 | 同左 |
-| 物理预算 / 策略周期 | 600 步 / 20 步 | 900 步 / 30 步 |
+| 物理预算 / 策略周期 | 600 步 / 规划15步、学习20步 | 900 步 / 30 步 |
 | 车辆速度 / 雷达范围 / 通信范围 | 8 / 10 / 800 m | 6 / 12 / 8000 m |
 | 传感器 | raycast_2d，360 束，map_points | 同左 |
 | DWA | 原始实现，3×25 候选，3 步预测，multi_para=4 | 同左，multi_para=3 |
 | 全局规划 / 可视化 | A* 关闭，图片视频默认关闭 | 同左 |
 
-四种策略的环境、车辆、奖励、终止规则、DWA、测试窗口和策略周期保持一致。规划评测显式设置 `policy.params.async_replan: false`，仅在固定周期更新目标；到达或失效不触发提前重选。策略自己的预处理与通信融合仍属于算法差异；学习模型的 `fit_map` 必须符合权重契约。Random3 使用已有 Random 权重，改用统一射线感知后的性能需要重新评测。这里的统一传感器是本次确定的新对照协议，不声称逐位复现旧平台。
+四种策略的环境、车辆、奖励、终止规则、DWA和测试窗口保持一致。按用户指定，Maze规划策略周期为15步，学习策略为20步；600步内分别最多40次和30次决策，因此不属于相同决策次数的比较。规划评测显式设置 `policy.params.async_replan: false`，仅在固定周期更新目标；到达或失效不触发提前重选。策略自己的预处理与通信融合仍属于算法差异；学习模型的 `fit_map` 必须符合权重契约。Random3 使用已有 Random 权重，改用统一射线感知后的性能需要重新评测。这里的统一传感器是本次确定的新对照协议，不声称逐位复现旧平台。
 
 规划参数参考旧平台 `yaml/maze_ft.yaml`、`yaml/random_ft.yaml` 和 `env_v8_ft.py:add_ft_config`。Maze/Random 的 RRT 聚类半径分别为 3/10，扩展距离为 20/30；Voronoi 聚类半径为 15/3；APF 吸引系数为 1/5，智能体排斥系数为 1/10，重复访问惩罚为 5/15。旧 Maze APF 的 `clear_disk:false` 对应 `clear_radius:0`，取消近处前沿排除；直接套用旧半径 15 会过滤 10 米雷达内的目标。Random 的半径保留 10。旧 `clear_disk:true` 对未知地图的修改、随机备用目标细节和旧 RRT 的搜索实现没有重新引入，因此算法实现仍以当前平台为准。
 
 Indoor/Outdoor 保留 Hometown/Boston_2 的单图模式，并把同场景已有策略的公共设置对齐到 Voronoi 场景基线：Indoor 1000 步、不启用 A*；Outdoor 5000 步、启用相同 A*。这两类尚无正式固定测试集模板，可先用共同 seed 比较同一个初态。
 
-每个批量评测的 `metadata.json` 保存 `evaluation_protocol.sha256` 和对应条件，涵盖测试集及地图内容哈希、测试窗口、seed、传感器、车辆、奖励、预算、导航、策略周期及 `async_replan`。协议版本为2，不能与此前未记录该开关的指纹混用。对比时先确认指纹一致，同时检查 `completed/failed`；策略名称和权重不进入公共条件指纹。`episodes.jsonl` 保留每回合覆盖率、奖励、路径和碰撞等指标，汇总仍使用原有统计口径。单图模式继续使用共同的仿真 runner 和原有 summary。
+每个批量评测的 `metadata.json` 保存 `evaluation_protocol.sha256` 和对应条件，涵盖测试集及地图内容哈希、测试窗口、seed、传感器、车辆、奖励、预算、导航、策略周期及 `async_replan`。协议版本为2，不能与此前未记录该开关的指纹混用。对比时核对指纹对应条件：当前Maze规划与学习的指纹因15/20步周期而不同，其他公共条件应一致；同时检查 `completed/failed`；策略名称和权重不进入公共条件指纹。`episodes.jsonl` 保留每回合覆盖率、奖励、路径和碰撞等指标，汇总仍使用原有统计口径。单图模式继续使用共同的仿真 runner 和原有 summary。
 
 `async_replan` 是事件触发开关，不表示多线程：`false` 时仍每步接收新观测、更新通信关系并融合邻居地图，只在周期到达时选目标；`true` 时允许目标到达、失效或通信合组冲突触发提前分配。批量评测默认 `false`，采集和普通仿真默认 `true`，均可在 YAML 显式覆盖。`configs/evaluation` 的单图模板也显式关闭；`configs/collection` 显式开启。碰撞车辆始终立即停用。A* 自身的路径更新仍由全局规划配置控制；学习策略在 A* 失败时的备用区域重选单独记录为 `navigation_reselection`，不可与固定目标调度混为一谈。Maze/Random 不使用 A*。
 

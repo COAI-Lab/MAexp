@@ -245,7 +245,7 @@ PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/maze/vit
 PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/random3/rrt.yaml
 ```
 
-Maze 默认 600 步、20 步策略周期，Random3 默认 900 步、30 步策略周期。两者均使用 raycast_2d/map_points 与原始 DWA，不启用 A*。`evaluation.max_episodes: null` 遍历完整测试集，短测可在同一文件中设置为 1。原生 MARLlib checkpoint 可直接填入 `policy.model.checkpoint`，其 trial 目录需要保留 `params.json`；旧 `.pt` actor 仍可使用。
+Maze 默认 600 步、规划15步/学习20步策略周期，Random3 默认 900 步、30 步策略周期。两者均使用 raycast_2d/map_points 与原始 DWA，不启用 A*。`evaluation.max_episodes: null` 遍历完整测试集，短测可在同一文件中设置为 1。原生 MARLlib checkpoint 可直接填入 `policy.model.checkpoint`，其 trial 目录需要保留 `params.json`；旧 `.pt` actor 仍可使用。
 
 产物为批次配置、`metadata.json`、`episodes.jsonl`、`summary.json`，图片/视频和逐步日志按需开启。比较运行前检查 `metadata.evaluation_protocol.sha256` 是否一致，且检查失败回合数量。旧实验结果保留在原 runs 目录，不会被本轮配置整理覆盖。
 

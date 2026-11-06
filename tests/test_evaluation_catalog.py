@@ -31,7 +31,9 @@ class EvaluationCatalogTests(unittest.TestCase):
                 protocols[-1]['seed'] = data['experiment']['seed']
                 protocols[-1]['mode'] = data['experiment']['mode']
                 protocols[-1]['timing'] = {key: data['policy']['params'][key]
-                                          for key in ('replan_interval', 'reached_radius')}
+                                          for key in ('reached_radius',)}
+                expected_interval = (15 if data['policy']['name'] != 'vit_crossatt' else 20) if scene == 'maze' else (30 if scene == 'random3' else 20)
+                self.assertEqual(data['policy']['params']['replan_interval'], expected_interval)
                 self.assertEqual(data['agents']['sensor']['name'], 'raycast_2d')
                 if data['policy']['name'] in ('voronoi', 'apf', 'rrt'):
                     self.assertIs(data['policy']['params']['async_replan'], False)
@@ -45,7 +47,8 @@ class EvaluationCatalogTests(unittest.TestCase):
                 data = yaml.safe_load((CATALOG / scene / (policy + '.yaml')).read_text())
                 self.assertEqual(data['experiment']['mode'], 'evaluate')
                 self.assertEqual(data['environment']['max_steps'], steps)
-                self.assertEqual(data['policy']['params']['replan_interval'], interval)
+                expected_interval = 15 if scene == 'maze' and policy != 'vit_crossatt' else interval
+                self.assertEqual(data['policy']['params']['replan_interval'], expected_interval)
                 self.assertEqual(data['local_planner']['params']['multi_para'], multi)
                 self.assertEqual(data['local_planner']['params']['prediction_steps'], 3)
                 self.assertEqual(data['global_planner']['name'], 'none')
