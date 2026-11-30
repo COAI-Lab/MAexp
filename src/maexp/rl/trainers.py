@@ -7,6 +7,21 @@ from ray.rllib.models import ModelCatalog
 from maexp.rl.centralized import central_ppo_loss, centralized_postprocess
 from maexp.rl.trust_region import learn_trpo
 from maexp.rl.algorithms import TRPO
+from maexp.rl.value_mixing import value_mixing_postprocess
+from maexp.rl.execution import ppo_execution_plan, a2c_execution_plan
+from marllib.marl.algos.core.IL.ppo import IPPOTrainer as LibraryIPPOTrainer
+from marllib.marl.algos.core.VD.vda2c import VDA2CTorchPolicy as LibraryVDA2CPolicy, VDA2CTrainer as LibraryVDA2CTrainer
+
+VDA2CTorchPolicy = LibraryVDA2CPolicy.with_updates(postprocess_fn=value_mixing_postprocess)
+
+
+def vda2c_policy(config):
+    return VDA2CTorchPolicy
+
+
+VDA2CTrainer = LibraryVDA2CTrainer.with_updates(default_policy=None, get_policy_class=vda2c_policy,
+                                             execution_plan=a2c_execution_plan)
+IPPOTrainer = LibraryIPPOTrainer.with_updates(execution_plan=ppo_execution_plan)
 
 
 CentralPPOTorchPolicy = PPOTorchPolicy.with_updates(
@@ -36,9 +51,9 @@ def matrpo_policy(config):
 
 
 MAexpMAPPOTrainer = PPOTrainer.with_updates(name='MAexpMAPPOTrainer', default_policy=None,
-                                           get_policy_class=mappo_policy)
+                                           get_policy_class=mappo_policy, execution_plan=ppo_execution_plan)
 MAexpVDPPOTrainer = PPOTrainer.with_updates(name='MAexpVDPPOTrainer', default_policy=None,
-                                           get_policy_class=mappo_policy)
+                                           get_policy_class=mappo_policy, execution_plan=ppo_execution_plan)
 MAexpITRPOTrainer = PPOTrainer.with_updates(name='MAexpITRPOTrainer', default_policy=None,
                                            get_policy_class=itrpo_policy)
 MAexpMATRPOTrainer = PPOTrainer.with_updates(name='MAexpMATRPOTrainer', default_policy=None,
@@ -57,7 +72,14 @@ def run_platform_algorithm(model, exp, run, env, stop, restore):
     if name in ('ippo', 'vda2c'):
         from importlib import import_module
         script = import_module('marllib.marl.algos.scripts.' + name)
-        return getattr(script, 'run_' + name)(model, exp, run, env, stop, restore)
+        # Keep native fit config/loss; use platform observation/scheduling adapters.
+        trainer_name = 'IPPOTrainer' if name == 'ippo' else 'VDA2CTrainer'
+        original = getattr(script, trainer_name)
+        setattr(script, trainer_name, IPPOTrainer if name == 'ippo' else VDA2CTrainer)
+        try:
+            return getattr(script, 'run_' + name)(model, exp, run, env, stop, restore)
+        finally:
+            setattr(script, trainer_name, original)
     if restore is not None:
         raise ValueError('Full RL resume is not supported by the platform entry')
     params = options['algorithm_params']

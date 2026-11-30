@@ -36,106 +36,101 @@ flowchart LR
 
 ## 安装与环境
 
-基础 CPU 仿真可以使用下方的独立虚拟环境安装。需要复用已有 MAexp 的 GPU、预训练和 RL 环境时，使用下面的方式；`PYTHON` 会覆盖六个 `scripts/` 启动入口的默认解释器。
+完整训练环境使用 Linux x86_64、Python 3.8.20、PyTorch 1.9.0+cu111、Ray 1.8.0 和 MARLlib 1.0.3。基础 CPU 仿真可使用后面的独立 venv；六算法训练请使用本节的 Conda 环境。地图、测试集、预训练数据及权重需另行准备，安装不会自动下载这些资源。
 
-### 复用已有 MAexp 环境
+### 创建独立训练环境
 
-从 `platform_next/` 根目录执行，将路径替换为已经安装并验证过的 `maexp` 环境：
+从仓库根目录执行。使用安装 `maexp` 的同一套 Miniconda，新建环境 `maexp_`：
 
 ```bash
-export PYTHON=/path/to/miniconda3/envs/maexp/bin/python
-"$PYTHON" -m pip check
+# 确认当前 conda 属于你要使用的 Miniconda。
+conda create -y -n maexp_ python=3.8.20 pip
+conda activate maexp_
+export PYTHON="$CONDA_PREFIX/bin/python"
+
+# Gym 0.20.0 的旧元数据不兼容较新的 pip/wheel，先固定构建工具。
+"$PYTHON" -m pip install pip==23.1.2 setuptools==65.5.0 wheel==0.38.0
+
+# CUDA 11.1 PyTorch wheel 自带运行库，不需要从旧环境复制包。
+"$PYTHON" -m pip install torch==1.9.0+cu111 torchvision==0.10.0+cu111 \
+  -f https://download.pytorch.org/whl/torch_stable.html
+"$PYTHON" -m pip install -r requirements-train.txt -c constraints-train.txt
 "$PYTHON" -m pip install --no-deps --no-build-isolation -e .
-"$PYTHON" -c "import maexp; print(maexp.__file__)"
+"$PYTHON" -m pip check
 ```
 
-`--no-deps --no-build-isolation` 用于复用现有依赖与构建工具。它不是全新环境的依赖安装命令。当前本机 `.venv-rl` 使用 `include-system-site-packages = true` 继承 Conda 的 `maexp` 环境，也继承该环境已经应用的第三方源码补丁；它不是一份独立的依赖安装。
+可以复用本机已有 wheel 或 pip 缓存。例如在依赖安装命令中增加 `--find-links /path/to/wheels`；离线安装还须准备所有间接依赖的 wheel，再增加 `--no-index`。不要复制旧环境的 `site-packages` 目录或其源码文件，也不要用 `conda --clone` 代替干净安装验证。
 
-2026-11-30 核实的已有环境版本：
+如果 Miniconda 所在盘空间不足，可用同一 Conda 将环境建在其他磁盘，再继续执行上面的 pip 步骤。本次验证使用仓库 NAS 上的独立 Conda 环境：
 
-| 组件 | 版本 |
-| --- | --- |
-| Python | 3.8.20 |
-| pip / setuptools / wheel | 23.1.2 / 65.5.0 / 0.38.0 |
-| PyTorch / torchvision | 1.9.0+cu111 / 0.10.0+cu111 |
-| Ray / MARLlib / Gym | 1.8.0 / 1.0.3 / 0.20.0 |
-| NumPy / PyYAML / Matplotlib | 1.20.3 / 6.0.1 / 3.5.3 |
-| protobuf / timm | 3.20.3 / 0.3.2 |
+```bash
+conda create -y --prefix "$PWD/.venv-maexp_" python=3.8.20 pip
+conda activate "$PWD/.venv-maexp_"
+export PYTHON="$CONDA_PREFIX/bin/python"
+# 安装大 wheel 时，也将 pip 的缓存和临时文件放在有空间的磁盘。
+mkdir -p runs/install/tmp runs/install/pip-cache
+export TMPDIR="$PWD/runs/install/tmp"
+export PIP_CACHE_DIR="$PWD/runs/install/pip-cache"
+```
 
-该环境已通过 `pip check`、两张 NVIDIA L20 的 CUDA 张量运算，以及配置、CPU 仿真、模型和 MARLlib 接入的 50 项测试（跳过 1 项）。这些检查不等于重新验证完整多机训练；版本号也不能描述安装目录内已有的源码修改。
+`requirements-train.txt` 列出训练依赖，`constraints-train.txt` 锁定本次安装的完整间接依赖版本，包括 NumPy 1.20.3、Gym 0.20.0、protobuf 3.20.3、Pydantic 1.10.13，以及 Ray 1.8 所需的旧版 aiohttp/aioredis。不要在该环境中直接升级 Ray、Gym、NumPy 或 PyTorch；旧版接口是当前训练适配的组成部分。新平台不要求安装旧工作区的整份 `requirements.txt` 或 Open3D、timm；OpenCV 仍会作为 MARLlib / SuperSuit 的间接依赖安装。
 
-单独启用的真实 CPU RL 测试已启动 Trainer 并完成两个采样回合，但在本轮审查中断前尚未完成训练 iteration 和 checkpoint 验收。日志同时报告缺少 Ray runtime-env/dashboard 可选依赖；核实缺少 `opencensus`、`prometheus-client`、`aiohttp`、`aiohttp-cors`、`aioredis`，`.venv-rl` 也未额外提供这些依赖。不能仅凭此警告判定训练等待的原因。若需要补齐这些功能，须保持 Ray 1.8.0 并验证旧 `aiohttp.signals` / `aiohttp.frozenlist` 接口；不要直接用不锁版本的 `pip install ray[default]` 升级已有环境。
+### 检查训练和 CUDA 环境
 
-准备好配置引用的地图、测试集、数据和权重后，再检查实际入口：
+所有 `scripts/` 入口均接受 `PYTHON` 环境变量；设置之后会使用新环境，覆盖脚本默认的 `.venv-rl`：
+
+```bash
+"$PYTHON" -c "import sys, maexp, torch; from maexp.rl.compat import prepare_subprocesses; prepare_subprocesses(); from marllib import marl; print(sys.executable, maexp.__file__, torch.__version__)"
+"$PYTHON" -c "import torch; assert torch.cuda.is_available(); x=torch.ones(2, device='cuda'); print('GPU count:', torch.cuda.device_count(), 'result:', (x+x).tolist())"
+"$PYTHON" scripts/check_environment.py
+```
+
+自检会核对依赖的实际导入位置，并将 `.py` / `.yaml` 与 wheel 的 `RECORD` 哈希比较。它面向干净环境；复用已经覆盖过源码的旧环境时，哈希不一致会报错，不要为了通过检查而再次应用补丁。
+
+GPU 仿真还需要系统提供 CUDA Toolkit 的 `nvcc` 和 C++ 编译器 `g++`；PyTorch wheel 本身不提供 `nvcc`。将编译器目录加入 `PATH`，然后检查并编译平台的 CUDA 量测/碰撞库：
+
+```bash
+command -v nvcc
+command -v g++
+"$PYTHON" -c "from maexp.agents.cuda_raycast import load_cuda_library; load_cuda_library(); print('CUDA simulation library ready')"
+# 同时检查 CUDA 张量、仿真库与依赖文件完整性。
+"$PYTHON" scripts/check_environment.py --cuda
+```
+
+准备配置引用的资源后，检查实际入口。`--check` 校验配置而不启动训练；不能替代一次实际学习：
 
 ```bash
 bash scripts/collect.sh --config configs/collection/maze.yaml --check
 bash scripts/evaluate.sh --config configs/evaluation/maze/voronoi.yaml --check
 bash scripts/pretrain_single.sh --check
-bash scripts/rl_single.sh --check
+bash scripts/rl_single.sh --algorithm vda2c --check
 ```
 
-GPU 执行检查：
+### 平台内兼容与旧环境
 
-```bash
-"$PYTHON" -c "import torch; x = torch.ones(2, device='cuda'); print(torch.__version__, torch.cuda.get_device_name(0), (x + x).tolist())"
-```
+新平台将观测和算法适配放在 `src/maexp/rl/`：VDA2C 完整 Dict 观测处理位于 `value_mixing.py`，MAPPO/VDPPO 位于 `centralized.py`，TRPO 位于 `trust_region.py`，共享策略的整批更新调度位于 `execution.py`。这些模块通过平台注册的 Policy/Trainer 生效，不覆盖第三方安装目录。Pydantic 2 的历史环境兼容仅作用于当前平台进程；新环境固定 Pydantic 1，不需要该兼容分支。
 
-CUDA 感知还需要 `nvcc` 和 C++ 编译器。数据准备和配置检查仍然必要；安装 Python 包不会下载地图、采集数据或模型。
+正常安装使用原始依赖包和平台自身的适配，不需要覆盖第三方源码，也不需要运行旧 MAexp 的 `modify.py` 或 MARLlib 的 `add_patch`。
 
-### 旧版 `python modify.py` 的适用范围
+已有 `maexp` 环境仍可通过 `export PYTHON=/path/to/miniconda3/envs/maexp/bin/python` 复用。本机旧 `.venv-rl` 继承原 `maexp`，并不等同于本次验证的独立 NAS Conda 环境；新的干净环境可用于确认运行不再依赖旧源码覆盖。
 
-补丁源文件已复制到本平台的 [patches/](patches/README.md)：包括旧脚本的 12 个直接覆盖文件、MARLlib 使用的 6 个 Ray 补丁源文件，以及目标路径和 SHA-256 清单。对应的覆盖入口为 `scripts/apply_patches.py`。
+### 本次干净安装的验证范围
 
-### 安装依赖后应用本仓库的补丁
+2026-11-30，在 NAS 的 `.venv-maexp_` 独立 Conda 环境中，从原始 wheel 安装依赖，未复制旧环境的包目录，也未运行覆盖脚本。已完成：
 
-**此覆盖脚本已编写，尚未执行或测试；完整安装与恢复流程留待统一验证。** 它按旧环境的完整补丁集合覆盖依赖，不代表这些补丁已被精简成新平台的最小必要集合。
-
-先安装前述版本的依赖（Ray 1.8.0、MARLlib 1.0.3、timm 0.3.2），再从本仓库根目录执行：
-
-```bash
-# 使用拥有依赖安装目录的 Python 3.8 Conda 环境。
-export PYTHON=/path/to/miniconda3/envs/maexp/bin/python
-
-# 检查已安装版本、补丁 SHA-256，并显示将覆盖的实际路径。
-"$PYTHON" scripts/apply_patches.py --check
-
-# 备份原文件后，将 patches/ 内的文件覆盖到上述解释器的依赖目录。
-"$PYTHON" scripts/apply_patches.py --apply
-
-# 补丁应用结束后，使用新的 Python 进程安装平台。
-"$PYTHON" -m pip install --no-deps --no-build-isolation -e .
-```
-
-脚本通过当前解释器的包元数据定位依赖目录，拒绝版本不符或继承共享包的 venv。应在没有使用该环境的训练、评测或 Ray 进程时应用。当前 `.venv-rl` 属于继承环境，因此这里应使用其父 Conda 环境的解释器。
-
-应用顺序为补齐 MARLlib 的 OU 源文件 → 覆盖 6 个 Ray 补丁文件 → 覆盖其余旧自定义文件。Ray 目标使用普通文件副本，替代旧官方工具创建的绝对符号链接；已有链接本身会先备份，不会沿链接写入其他文件。脚本不会再调用旧 `modify.py` 或 `marllib.patch.add_patch`。
-
-已匹配补丁内容的普通文件会跳过。备份默认存放于 `runs/dependency_patch_backups/<时间与编号>/`，终端输出本次目录；`--backup-root /path/to/backups` 可改位置。应用时捕获到异常会尝试回滚已处理文件；进程被强制终止或机器掉电不在自动回滚范围内，可使用留存的备份手工恢复：
-
-```bash
-"$PYTHON" scripts/apply_patches.py --restore /absolute/path/to/backup-directory
-```
-
-恢复会检查环境路径、备份内容和当前文件，恢复原普通文件或原符号链接；目标若在打补丁后又被其他操作修改，会拒绝覆盖。不要删除备份目录，也不要在恢复完成前重装依赖。
-
-### 与旧安装流程的关系
-
-旧 MAexp 的安装流程在 `pip install -r requirements.txt` 后运行 `python modify.py`。该脚本会永久修改当前解释器的 `site-packages`，不是单纯注册环境。复用上述已有环境时，不需要再次运行它，也不要把它作为新平台每次启动的步骤。
-
-| 旧补丁类别 | 实际行为与新平台关系 |
+| 检查 | 结果 |
 | --- | --- |
-| MARLlib 官方 Ray 补丁 | 先补齐 MARLlib 1.0.3 发布包缺失的 OU exploration 文件，再调用 `marllib.patch.add_patch -y`。该步骤替换 6 个 Ray 文件，当前环境采用指向 MARLlib 补丁文件的绝对符号链接。 |
-| `mixing_critic.py` | 新平台仍依赖完整 Dict observation 的维度计算：147459，而旧上游计算仅使用 `obs` 的 49152。当前模型还包含邻居图像、有效标记和 active 字段；不能直接取消此补丁。 |
-| `vit.yaml`、centralized critic、MAPPO/MATRPO、trust regions | 面向旧平台模型及观测协议；新平台的 CC/TRPO 适配位于 `src/maexp/rl/`，不调用这些旧 CC/TRPO 实现。旧补丁全集仍为复现历史环境保留。 |
-| Ray `torch_ops.py`、`base_env.py`、`sampler.py` | 额外整文件覆盖，超出官方 6 文件补丁。是否能在全新环境移除，需要独立运行训练验证，当前不作已验证声明。 |
-| timm `vision_transformer.py`、`helpers.py` | 为旧模型服务。新平台 actor/TaskExp 模型由 `src/maexp/models/` 实现，不直接导入 timm；安装的 MARLlib 自身仍可能间接涉及其他模型依赖。 |
+| 完整本地回归 | 425 项：401 通过、24 跳过，无失败 |
+| 依赖、自检与 CUDA 仿真库 | `pip check`、导入检查、CUDA 张量和仿真库加载通过 |
+| TaskExp 预训练 | CPU 训练/恢复回归及单 GPU AMP 一轮训练、checkpoint、actor 导出通过 |
+| 六算法实际 Trainer | 各完成两轮 CPU 更新，并保存/重新加载 checkpoint |
+| 多 GPU 学习 | IPPO/MAPPO/VDPPO/VDA2C 各完成双 GPU 两轮更新，核对每轮整批更新次数 |
+| 正式两卡启动链 | VDA2C 的 `fit()` → Tune → 1 GPU learner + 4 个各占 0.25 GPU 的采样 worker 完成两轮，GPU 隔离校验和 checkpoint 加载通过 |
+| 六算法 GPU 与评测链路 | 各完成单 GPU 短学习；导出 actor 后各跑 indoor/outdoor 一个三步样例，共 12 个完成 |
+| 仿真一致性 | 5 项真实 CUDA 对 CPU 的量测、碰撞和采集对照通过 |
+| 第三方源码完整性 | 训练前后检查 Ray、MARLlib、PyTorch、torchvision、Gym 共 3092 个源码/配置文件，均与 wheel 记录一致 |
 
-脚本存在以下复现风险：源路径相对运行目录、目标取 `site.getsitepackages()[0]`，没有依赖版本和目标内容校验；逐文件覆盖，没有备份或失败回滚；源文件缺失时会先打印“创建空文件”，随后实际在复制时报错，可能留下部分补丁状态。重装第三方包也会覆盖这些修改。不能只凭 `pip freeze` 或 `pip check` 判断补丁已正确应用。
-
-在继承系统包的 venv 中运行旧脚本还可能混用两个目标：直接复制写进 venv，而 MARLlib 的 `add_patch` 根据实际导入位置修改共享父环境。复制或克隆环境时也须核对六个绝对符号链接，避免新环境继续引用原环境。此次审查没有执行旧脚本或改写依赖源码。
-
-当前已有的验证针对**复用现有补丁环境**。新写的覆盖脚本及从原始依赖重建环境的流程仍待统一验收；不能将其描述为已通过测试的安装方案。新平台参数从 YAML 传入，无需再按旧 README 手工修改安装目录中的 `ray.yaml` 和算法超参数 YAML。Pydantic 兼容通过 `maexp.rl.compat` 在进程内处理，不写回依赖源码。
+这些是小数据与短训练验证，不代表探索性能已收敛。双节点 16 卡端到端训练仍需实际集群验收；ITRPO/MATRPO 的多 learner GPU 限制仍适用。
 
 ## 先跑一次 CPU 评测
 
