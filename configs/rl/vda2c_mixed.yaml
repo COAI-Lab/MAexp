@@ -435,6 +435,8 @@ experiment:
   seed: 4
 rl:
   algorithm: vda2c
+  # 16 卡支持 ippo / mappo / vdppo / vda2c；TRPO 当前只支持单 learner GPU。
+  algorithm_params: {}
   backend: marllib
   batch_episode: 8
   checkpoint_interval: 300

@@ -24,6 +24,12 @@ def validate_runtime():
 
 def validate_config(config):
     options = config['rl']
+    from maexp.rl.algorithms import get_algorithm_spec, resolve_algorithm_params
+    spec = get_algorithm_spec(options['algorithm'])
+    resolve_algorithm_params(options['algorithm'], options.get('algorithm_params', {}))
+    if options['num_gpus'] > spec['max_learner_gpus']:
+        raise ValueError('{} currently supports at most {} learner GPU; multi-GPU trust-region updates are not supported'.format(
+            options['algorithm'], spec['max_learner_gpus']))
     if options['backend'] != 'marllib':
         raise ValueError('This entry requires rl.backend: marllib')
     if options['resume']:
@@ -92,35 +98,40 @@ def record_gpu_assignment(directory, worker_index, gpu_ids, visible_devices,
 
 
 def fit(config):
-    """Use the real fit -> run_vd -> run_vda2c -> tune.run chain unchanged."""
+    """Use MARLlib fit with platform-owned model and algorithm adaptations."""
     from maexp.rl.compat import prepare_subprocesses
     prepare_subprocesses()
     from marllib import marl
     from marllib.envs.global_reward_env import COOP_ENV_REGISTRY
+    from marllib.envs.base_env import ENV_REGISTRY
     from maexp.rl.backend import MARLlibExplorationEnv
-    from maexp.rl.model import MARLViTModel
+    from maexp.rl.algorithms import build_algorithm_args, model_class, platform_algorithm
 
     validate_config(config)
     options = config['rl']
     env_name = 'maexp_next'
     COOP_ENV_REGISTRY[env_name] = MARLlibExplorationEnv
+    ENV_REGISTRY[env_name] = MARLlibExplorationEnv
     scenes=[entry['config']['environment']['scene'] for entry in config.get('environment_configs',
             [dict(config=config['environment_config'])])]
     env_args = dict(config=deepcopy(config), map_name=scenes[0] if len(scenes)==1 else 'mixed')
+    # run_vd registers its environment itself; run_il/run_cc expect make_env
+    # to have done so. This platform constructs the env directly instead.
+    from ray.tune import register_env
+    register_env(env_name + '_' + env_args['map_name'], lambda _: MARLlibExplorationEnv(env_args))
     env = MARLlibExplorationEnv(env_args)
     info = marl.set_ray(dict(env=env_name, env_args=env_args, force_coop=False,
                              mask_flag=False, global_state_flag=False, opp_action_in_cc=False))
-    method = marl.algos.vda2c(hyperparam_source='common', batch_episode=options['batch_episode'],
-        batch_mode='truncate_episodes', lr=options['lr'], entropy_coeff=options['entropy_coeff'],
-        use_gae=True, **{'lambda': options['gae_lambda']}, vf_loss_coeff=options['vf_loss_coeff'], mixer='qmix')
-    model = (MARLViTModel, dict(
+    method = getattr(marl.algos, options['algorithm'])(hyperparam_source='common', **build_algorithm_args(options))
+    model = (model_class(options['algorithm']), dict(
         model_arch_args=dict(core_arch='vit_crossatt', mixer_embedding=options['mixer_embedding']),
         fit_map=options['fit_map'], region_threshold=options['region_threshold'], training_scenes=scenes,
-        init_checkpoint=options['init_checkpoint'],
+        init_checkpoint=options['init_checkpoint'], algorithm_params=options.get('algorithm_params', {}),
         gpu_assignment_learner_gpus=options['num_gpus'], gpu_assignment_num_workers=options['num_workers'],
         gpu_assignment_dir=config['experiment']['output_dir'] if options['simulation_device']=='cuda' else None))
     try:
-        return method.fit((env, info), model,
+        with platform_algorithm(options['algorithm']):
+            return method.fit((env, info), model,
             stop=dict(timesteps_total=options['total_env_steps'], training_iteration=options['max_iterations']),
             local_mode=False, framework='torch', share_policy='all', seed=config['experiment']['seed'],
             num_gpus=options['num_gpus'], num_workers=options['num_workers'],
@@ -174,14 +185,18 @@ def run_marllib(config):
 
 def main():
     from maexp.core.config import load_config
-    parser = argparse.ArgumentParser(description='新平台环境 + 原生 MARLlib VDA2C fit；每次创建新实验')
+    from maexp.rl.config import load_training_config
+    from maexp.rl.algorithms import FAMILIES
+    parser = argparse.ArgumentParser(description='ViT Cross-Attention + 六种 MARL 算法；每次创建新实验')
     parser.add_argument('--config', required=True, help='Native MARLlib training YAML')
     parser.add_argument('--check', action='store_true', help='只检查配置，不启动 Ray 或训练')
     parser.add_argument('--gpu-limit', type=int, help=argparse.SUPPRESS)
+    parser.add_argument('--algorithm', choices=tuple(FAMILIES), help='覆盖算法；切换算法时使用该算法的默认专用参数')
+    parser.add_argument('--init-checkpoint', help='预训练 actor 权重（相对当前工作目录）')
     args = parser.parse_args()
     source = Path(args.config).expanduser().resolve()
     try:
-        config = load_config(source)
+        config = load_training_config(source, args.algorithm, args.init_checkpoint)
         validate_config(config)
         options = config['rl']
         if args.gpu_limit is not None:
@@ -193,7 +208,8 @@ def main():
         planner = config['environment_config']['local_planner']
         print('Local planner: {} (prediction_steps={})'.format(
             planner['name'], planner['params']['prediction_steps']), flush=True)
-        print('API: marl.algos.vda2c(...).fit(...) / native VDA2CTrainer + postprocessing', flush=True)
+        print('API: marl.algos.{}(...).fit(...) / {} critic'.format(options['algorithm'], FAMILIES[options['algorithm']]), flush=True)
+        print('Algorithm parameters: {}'.format(options['algorithm_params']), flush=True)
         print('Learner GPUs: {}; workers: {}; GPU/worker: {}'.format(
             options['num_gpus'], options['num_workers'], options['num_gpus_per_worker']), flush=True)
         print('batch_episode={}; train_batch_size={}; max_decision_steps={}'.format(
@@ -209,6 +225,7 @@ def main():
         stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
         name = config['experiment']['name'] + '_' + stamp
         supplied = yaml.safe_load(source.read_text())
+        supplied['rl'].update(algorithm=options['algorithm'], algorithm_params=options['algorithm_params'])
         supplied['experiment'].update(name=name, output_dir=str(Path(config['experiment']['output_dir']).parent / name))
         # Generated run inputs live with results, not among reusable templates.
         if isinstance(supplied['environment_config'],list):

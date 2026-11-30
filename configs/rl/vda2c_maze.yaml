@@ -114,6 +114,8 @@ experiment:
   seed: 4
 rl:
   algorithm: vda2c
+  # 可切换 ippo / itrpo / mappo / matrpo / vdppo / vda2c；专用参数按算法填入。
+  algorithm_params: {}
   backend: marllib
   batch_episode: 2
   checkpoint_interval: 300

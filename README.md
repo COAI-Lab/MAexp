@@ -9,7 +9,7 @@ flowchart LR
     A[点云地图与多车仿真] --> B[Voronoi / APF / RRT 探索]
     B --> C[采集探索历史与目标标签]
     C --> D[TaskExp 预训练共享 actor]
-    D --> E[VDA2C 在线强化学习]
+    D --> E[六种 MARL 算法在线强化学习]
     B --> F[固定测试集评测]
     D --> F
     E --> F
@@ -29,7 +29,7 @@ flowchart LR
 | 比较传统探索策略 | Voronoi、APF、RRT 选择探索目标，DWA 执行控制，可选 A* 导航 | [策略工厂](src/maexp/policies/factory.py) |
 | 批量采集训练数据 | 多地图、多回合采集，可按达标回合数补采，支持多进程 | [批量 runner](src/maexp/runners/batch.py)、[采集器](src/maexp/data/collection.py) |
 | 离线预训练 | 用规划目标和地图监督训练 ViT cross-attention actor，导出可评测权重 | [预训练循环](src/maexp/pretrain/taskexp.py) |
-| 在线强化学习 | MARLlib VDA2C，共享 actor、集中式价值混合，复用新平台环境与 DWA | [RL 入口](src/maexp/rl/marllib_runner.py) |
+| 在线强化学习 | IPPO / ITRPO / MAPPO / MATRPO / VDPPO / VDA2C，共享 ViT actor，分别适配局部、集中式和价值混合 critic | [RL 入口](src/maexp/rl/marllib_runner.py) |
 | 固定测试集评测 | 按指定地图和初态评测，记录覆盖率、奖励、路径长度、碰撞及结束原因 | [测试集加载](src/maexp/runners/evaluation.py) |
 
 当前地图库按 `maze`、`random`、`indoor`、`outdoor`、`dungeon`、`room` 六类最终版组织，数据位于各类型的 `seen/` 或 `unseen/`。Indoor 和 Outdoor 全部为 unseen。每类根目录有 `overview.png`，非空分区内附代表地图的 `_preview.png`；三个 `.npy` 数据文件保持统一格式。旧场景名 `random3` 和旧 `train/test` 配置保留兼容；`null` 按地图名称查找唯一分组。脚本、原始网格、旧地图及完整记录集中在 [map/support](map/support/README.md)。基础环境支持配置车辆数量；**现有学习模型与 RL 接入按三车实现**，不能据此假定学习策略支持任意规模集群。
@@ -127,7 +127,7 @@ export PYTHON=/path/to/miniconda3/envs/maexp/bin/python
 | --- | --- |
 | MARLlib 官方 Ray 补丁 | 先补齐 MARLlib 1.0.3 发布包缺失的 OU exploration 文件，再调用 `marllib.patch.add_patch -y`。该步骤替换 6 个 Ray 文件，当前环境采用指向 MARLlib 补丁文件的绝对符号链接。 |
 | `mixing_critic.py` | 新平台仍依赖完整 Dict observation 的维度计算：147459，而旧上游计算仅使用 `obs` 的 49152。当前模型还包含邻居图像、有效标记和 active 字段；不能直接取消此补丁。 |
-| `vit.yaml`、centralized critic、MAPPO/MATRPO、trust regions | 面向旧平台模型注册及其他算法；新平台当前使用自己的 `MARLViTModel` 和 VDA2C，不应据此把这些文件整体覆盖视为必要安装步骤。 |
+| `vit.yaml`、centralized critic、MAPPO/MATRPO、trust regions | 面向旧平台模型及观测协议；新平台的 CC/TRPO 适配位于 `src/maexp/rl/`，不调用这些旧 CC/TRPO 实现。旧补丁全集仍为复现历史环境保留。 |
 | Ray `torch_ops.py`、`base_env.py`、`sampler.py` | 额外整文件覆盖，超出官方 6 文件补丁。是否能在全新环境移除，需要独立运行训练验证，当前不作已验证声明。 |
 | timm `vision_transformer.py`、`helpers.py` | 为旧模型服务。新平台 actor/TaskExp 模型由 `src/maexp/models/` 实现，不直接导入 timm；安装的 MARLlib 自身仍可能间接涉及其他模型依赖。 |
 
@@ -209,7 +209,7 @@ A* 的 `goal_blocked/no_path` 会回传策略，触发失败目标禁选和有�
 | --- | --- |
 | `configs/collection/` | 平铺四份采集配置，每个训练场景保留一种方法 |
 | `configs/pretrain/` | TaskExp 数据来源、预训练与恢复设置 |
-| `configs/rl/` | 两份自包含 VDA2C 配置：maze 两卡、mixed 十六卡 |
+| `configs/rl/` | 两份场景配置：maze 两卡、mixed 十六卡；默认 VDA2C，可切换算法 |
 | `configs/evaluation/<scene>/` | 各方法固定测试集全集评测，默认关闭可视化 |
 
 配置索引见 [configs/README.md](configs/README.md)，六个推荐启动入口见 [scripts/README.md](scripts/README.md)。所有入口支持 `--config` 和 `--check`，检查不会启动训练、仿真或写入结果。统一 Python 入口是 `python -m maexp --config CONFIG.yaml`。模式分发见 [__main__.py](src/maexp/__main__.py)，配置校验与路径展开见 [core/config.py](src/maexp/core/config.py)。
@@ -237,7 +237,7 @@ A* 的 `goal_blocked/no_path` 会回传策略，触发失败目标禁选和有�
 | Maze 训练地图批量采集 | [map0–69，目标 5000 个达标回合](configs/collection/maze.yaml) |
 | Random RRT 批量采集 | [map0–70（缺失map24除外），目标15000个达标回合](configs/collection/random.yaml) |
 | TaskExp 预训练 | [统一 TaskExp 配置：单节点 8 卡 / 双节点 16 卡](configs/pretrain/taskexp.yaml) |
-| VDA2C 强化学习 | [Maze 两卡](configs/rl/vda2c_maze.yaml)、[Mixed 十六卡](configs/rl/vda2c_mixed.yaml) |
+| MARL 强化学习 | [Maze 两卡](configs/rl/vda2c_maze.yaml)、[Mixed 十六卡](configs/rl/vda2c_mixed.yaml) |
 
 **每个 scene + policy 只有一份评测配置。** 同一方法在同一场景的各张地图共用这份配置；不同方法、或同一方法在不同场景可以分别设置参数。 六类场景均使用固定测试集的全部回合；Indoor 为 2000 回合/72 张地图，Outdoor 为 500 回合/34 张地图。切换权重直接修改同一文件中的 `policy.model.checkpoint`，短测使用 `evaluation.max_episodes`，不再按地图、步数或 checkpoint 编号复制模板。
 
@@ -283,14 +283,35 @@ PYTHON=/path/to/python NPROC_PER_NODE=8 bash scripts/pretrain_single.sh \
 
 RL 环境适配器 [JointExploration](src/maexp/rl/environment.py) 将网络的 **64 区域分类 + 二维偏移** 解码为世界坐标目标，随后由 DWA 连续执行若干物理步；奖励为这些物理步的环境奖励之和。RL 直接在线采样，不使用采集阶段的回报/覆盖率过滤。
 
-当前集成 MARLlib **VDA2C**，通过 [模型适配](src/maexp/rl/model.py) 和 [环境适配](src/maexp/rl/backend.py) 复用共享 actor，统一由 [原生 `method.fit()` 入口](src/maexp/rl/marllib_runner.py) 训练。只保留两份自包含配置：[maze 两卡](configs/rl/vda2c_maze.yaml) 和 [mixed 十六卡](configs/rl/vda2c_mixed.yaml)，场景环境参数直接写在对应 YAML 中。
+支持 **IPPO、ITRPO、MAPPO、MATRPO、VDPPO、VDA2C**，通过 [模型适配](src/maexp/rl/model.py) 和 [环境适配](src/maexp/rl/backend.py) 复用同一个 ViT Cross-Attention actor，统一由 [MARLlib `method.fit()` 入口](src/maexp/rl/marllib_runner.py) 训练。只保留两份自包含配置：[maze 两卡](configs/rl/vda2c_maze.yaml) 和 [mixed 十六卡](configs/rl/vda2c_mixed.yaml)，文件名为兼容旧命令保留，算法由 `rl.algorithm` 决定。
+
+IPPO/ITRPO 使用局部 critic；MAPPO/MATRPO 使用训练时的联合观测 critic；VDPPO/VDA2C 使用 QMix（或 VDN）价值混合。六算法保留相同的 actor 通信规则，因此 IPPO/ITRPO 不是无通信基线。预训练只初始化 actor，critic/mixer 从头初始化；actor 的可学习参数继续参与 RL 更新。
 
 ```bash
 # 在 platform_next/ 内执行。--check 不创建文件，也不启动 Ray 或训练。
 bash scripts/rl_single.sh --check
 CUDA_VISIBLE_DEVICES=0,1 bash scripts/rl_single.sh
+# 从同一预训练权重开始 MAPPO，其他算法只需替换 mappo。
+bash scripts/rl_single.sh --algorithm mappo --init-checkpoint /path/to/best_actor.pt --check
+CUDA_VISIBLE_DEVICES=0,1 bash scripts/rl_single.sh --algorithm mappo --init-checkpoint /path/to/best_actor.pt
 # PYTHON=/path/to/python 可覆盖兼容 MARLlib/Ray 的解释器。
 ```
+
+`--algorithm` 切换算法时使用对应默认专用参数，`--init-checkpoint` 路径相对当前工作目录；YAML 路径仍相对 YAML 所在目录。自定义算法超参数在 YAML 中设置，例如：
+
+```yaml
+rl:
+  algorithm: mappo
+  algorithm_params:
+    clip_param: 0.2
+    vf_clip_param: 10.0
+    kl_coeff: 0.2
+    num_sgd_iter: 2
+```
+
+IPPO/MAPPO/VDPPO 支持上面的 PPO 参数，VDPPO/VDA2C 另外支持 `mixer: qmix|vdn`。ITRPO/MATRPO 支持 `kl_threshold`（默认 0.01）、`accept_ratio`（0.1）、`critic_lr`（0.00005）、`cg_steps`（10）、`damping`（0.1）、`backtrack_steps`（10）；每批做一次信赖域 actor 更新及独立 critic SGD。TRPO 的 critic 特征从 actor 分离梯度，防止 critic 更新绕过 actor 的 KL 约束。传错算法的参数会直接报错。
+
+**资源限制：ITRPO/MATRPO 当前仅支持 CPU 或一个 learner GPU，可使用 maze 两卡布局；八卡 learner 的十六卡配置会在启动前报错。** IPPO/MAPPO/VDPPO/VDA2C 保留十六卡配置入口，多节点实跑需要在实际集群单独验收。
 
 每次启动创建新实验，带时间戳的启动副本放入 `runs/configs/`，其中环境和权重引用展开为绝对路径。`--config /path/to/config.yaml` 可指定其他训练模板。maze 从全量预训练 `best_actor.pt` 初始化；1 GPU learner、4 个采样 worker 各 0.25 GPU，共两卡；每次决策 15 个物理步、每回合最多 40 次决策；学习率 `1e-4`、熵系数 `1e-3`。`batch_episode=2` 对应目标批量 80，原生采样取整可能超过该值。
 
@@ -301,7 +322,7 @@ Ray 的 placement group 将 learner 与四个采样 worker 分配到不同 GPU�
 更新，另一个节点的 8 张卡各运行一个采样 worker，从 `20261114` FP32 resume 实验的
 `best_actor.pt` 初始化。两节点启动命令、共享路径要求及验证方式见 [16 卡训练说明](docs/rl-16gpu.md)。
 
-每 300 iteration 及结束时由 Tune 保存 checkpoint，结果在新实验目录的 `vda2c_vit_crossatt_maze/` 下，包括 `params.json`、`result.json`、`progress.csv` 和 TensorBoard 日志。当前入口只支持新实验，`rl.resume` 必须为 null；预训练的断点恢复仍由 `pretrain.resume` 配置。详细说明见 [RL 操作参考](docs/experiment-reference.md#marllib-强化学习maze-vda2c)。
+每 300 iteration 及结束时由 Tune 保存 checkpoint，结果在新实验目录的 `<algorithm>_vit_crossatt_<scene>/` 下，包括 `params.json`、`result.json`、`progress.csv` 和 TensorBoard 日志。六算法权重均通过现有 `vit_crossatt` 评测入口加载。当前入口只支持新实验，`rl.resume` 必须为 null；预训练初始化不恢复 RL 优化器，预训练自身的断点恢复仍由 `pretrain.resume` 配置。
 
 #### 统一 DWA
 

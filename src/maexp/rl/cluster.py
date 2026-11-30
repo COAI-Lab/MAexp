@@ -48,10 +48,10 @@ def wait_for_cluster(address, timeout):
         ray.shutdown()
 
 
-def preflight(config_path, check_only=False):
-    from maexp.core.config import load_config
+def preflight(config_path, check_only=False, algorithm=None, init_checkpoint=None):
+    from maexp.rl.config import load_training_config
     from maexp.rl.marllib_runner import validate_config, validate_runtime
-    config = load_config(config_path)
+    config = load_training_config(config_path, algorithm, init_checkpoint)
     validate_config(config)
     options = config['rl']
     if (options['num_gpus'], options['num_workers'], options['num_gpus_per_worker']) != (8, 8, 1):
@@ -80,6 +80,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config')
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--algorithm')
+    parser.add_argument('--init-checkpoint')
     parser.add_argument('--wait-head', nargs=2, metavar=('HOST', 'PORT'))
     parser.add_argument('--timeout', type=float, default=600)
     args = parser.parse_args()
@@ -89,7 +91,7 @@ def main():
         parser.error('--check requires --config')
     if args.config:
         try:
-            preflight(args.config, check_only=args.check)
+            preflight(args.config, check_only=args.check, algorithm=args.algorithm, init_checkpoint=args.init_checkpoint)
         except (ValueError, OSError) as error:
             parser.error(str(error))
     if args.wait_head:

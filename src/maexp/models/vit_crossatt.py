@@ -141,7 +141,7 @@ class ViTCrossAttModel(nn.Module):
     def load_actor_weights(self, weights):
         expected = self.state_dict()
         ignored = sorted(key for key in weights if key.startswith(
-            ('critic_blocks.', 'critic_norm.', 'to_value.', 'mixer.', 'fc_group.')))
+            ('critic_blocks.', 'critic_norm.', 'to_value.', 'mixer.', 'fc_group.', 'central_head.')))
         missing = sorted(set(expected) - set(weights))
         unexpected = sorted(set(weights) - set(expected) - set(ignored))
         wrong = [key for key in expected if key in weights and tuple(weights[key].shape) != tuple(expected[key].shape)]

@@ -4,7 +4,7 @@ from pathlib import Path
 import math
 
 DEFAULTS=dict(algorithm='vda2c',backend='marllib',init_checkpoint=None,resume=None,num_gpus=1,num_workers=4,
-    num_gpus_per_worker=.25,
+    num_gpus_per_worker=.25,algorithm_params={},
     num_envs_per_worker=1,num_cpus_per_worker=1,simulation_device='cuda',
     map_names=['map'+str(i) for i in range(70)],evaluation_map_names=['map'+str(i) for i in range(70,80)],
     local_steps=15,global_steps=40,batch_episode=10,rollout_fragment_length=20,
@@ -12,6 +12,26 @@ DEFAULTS=dict(algorithm='vda2c',backend='marllib',init_checkpoint=None,resume=No
     mixer_embedding=256,total_env_steps=10000000,max_iterations=9999999,
     evaluation_interval=50,evaluation_episodes=10,checkpoint_interval=1000,
     fit_map=True,region_threshold=125.,seed=4)
+
+
+def load_training_config(source, algorithm=None, init_checkpoint=None):
+    from maexp.core.config import load_config, resolve_config, _UniqueLoader
+    import yaml
+    source = Path(source).expanduser().resolve()
+    if algorithm is None and init_checkpoint is None:
+        return load_config(source)
+    supplied = yaml.load(source.read_text(), Loader=_UniqueLoader)
+    options = supplied.setdefault('rl', {})
+    if algorithm is not None and algorithm != options.get('algorithm', 'vda2c'):
+        from maexp.rl.algorithms import FAMILIES
+        options.update(algorithm=algorithm, algorithm_params={})
+        name = supplied['experiment']['name']
+        prefix, separator, suffix = name.partition('_')
+        supplied['experiment']['name'] = algorithm + '_' + (suffix if prefix in FAMILIES and separator else name)
+    if init_checkpoint is not None:
+        # CLI paths are relative to the invoking shell, YAML paths to the YAML.
+        options['init_checkpoint'] = str(Path(init_checkpoint).expanduser().resolve())
+    return resolve_config(supplied, source)
 
 
 def resolve_rl_config(supplied,source):
@@ -32,7 +52,11 @@ def resolve_rl_config(supplied,source):
     worker_gpu=options['num_gpus_per_worker']
     if worker_gpu is not None and (type(worker_gpu) not in (int,float) or not math.isfinite(worker_gpu) or worker_gpu<0):
         raise ValueError('Invalid rl.num_gpus_per_worker')
-    if options['algorithm']!='vda2c':raise ValueError('Only algorithm vda2c is integrated; other MARLlib algorithms require a model adapter')
+    from maexp.rl.algorithms import FAMILIES, resolve_algorithm_params
+    options['algorithm_params']=resolve_algorithm_params(options['algorithm'],options['algorithm_params'])
+    prefix, separator, suffix = exp['name'].partition('_')
+    if prefix in FAMILIES and separator:
+        exp['name'] = options['algorithm'] + '_' + suffix
     for key in ('num_gpus','num_workers','evaluation_interval'):
         if type(options[key]) is not int or options[key]<0:raise ValueError('Invalid rl.'+key)
     for key in ('num_envs_per_worker','num_cpus_per_worker','local_steps','global_steps','batch_episode',

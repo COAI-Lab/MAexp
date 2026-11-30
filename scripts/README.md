@@ -37,6 +37,15 @@ NODE_RANK=1 MASTER_ADDR=<节点0可达地址> bash scripts/rl_multi.sh
 
 主入口前台运行，便于直接查看错误；需要后台运行时由调用方使用 `nohup` 或任务调度器。采集统一使用 `scripts/collect.sh`，RL 使用 `scripts/rl_single.sh` 或 `scripts/rl_multi.sh`。`src/maexp/pretrain/launch_*.sh` 保留为预训练兼容转发。
 
+RL 两个入口均支持 `--algorithm` 和 `--init-checkpoint`：
+
+```bash
+bash scripts/rl_single.sh --algorithm mappo --init-checkpoint /path/to/best_actor.pt --check
+CUDA_VISIBLE_DEVICES=0,1 bash scripts/rl_single.sh --algorithm mappo --init-checkpoint /path/to/best_actor.pt
+```
+
+可选算法为 `ippo`、`itrpo`、`mappo`、`matrpo`、`vdppo`、`vda2c`。切换算法时使用对应默认专用参数；如需自定义，编辑 YAML 的 `rl.algorithm` 和 `rl.algorithm_params`。命令行权重路径相对当前工作目录，YAML 权重路径相对 YAML 目录。两节点须传入相同参数。ITRPO/MATRPO 暂只支持 CPU 或一个 learner GPU，十六卡入口会在启动 Ray 前拒绝它们；其余四算法沿用八卡 learner + 八卡采样布局。这里描述资源配置能力，多节点运行仍需在实际集群验收。
+
 后台采集示例（日志路径可自行指定）：
 
 ```bash
