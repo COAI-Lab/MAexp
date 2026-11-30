@@ -1,459 +1,228 @@
-# MAexp Platform Next：多智能体协同探索实验平台
+# MAexp Platform Next
 
-`platform_next` 是从 MAexp 拆分出的独立实验平台，用来研究：**多辆机器人在局部感知和有限通信条件下，如何协作探索未知环境。** 机器人需要逐步发现可通行区域与障碍、选择探索目标，并通过车辆运动控制完成探索；平台负责仿真、数据记录和实验评测。
+多智能体协同探索平台，支持 **Maze、Random、Room、Dungeon、Indoor、Outdoor** 六类场景，将规划策略、数据采集、预训练、强化学习和固定测试集评测接入同一套仿真环境。
 
-这里把规划算法与学习策略接入同一套环境和控制接口，支持从传统规划基线到数据采集、预训练、强化学习及评测的完整流程：
+- 规划策略：Voronoi、APF、RRT，配合 DWA 局部控制和可选 A* 路径规划。
+- 学习策略：ViT Cross-Attention；支持 IPPO、ITRPO、MAPPO、MATRPO、VDPPO、VDA2C。
+- 现有学习模型、训练数据和 RL 接口均按 **3 个智能体**设计。
 
 ```mermaid
 flowchart LR
-    A[点云地图与多车仿真] --> B[Voronoi / APF / RRT 探索]
-    B --> C[采集探索历史与目标标签]
-    C --> D[TaskExp 预训练共享 actor]
-    D --> E[六种 MARL 算法在线强化学习]
-    B --> F[固定测试集评测]
-    D --> F
-    E --> F
+    A[规划策略采集数据] --> B[TaskExp 预训练]
+    B --> C[MARL 强化学习]
+    C --> D[固定测试集评测]
+    A --> D
+    B --> D
 ```
 
-**阅读范围：**本仓库对应原 MAexp 工作区的 `platform_next/`，Python 包位于 `src/maexp/`，通过 YAML 选择实验组件。原平台的安装与使用见 [MAexp 仓库](https://github.com/DuangZhu/MAexp)。
-
-项目自有代码使用 [MIT License](LICENSE)。第三方代码保留其原有许可与归属，timm 相关许可见 [LICENSES/timm-APACHE-2.0.txt](LICENSES/timm-APACHE-2.0.txt)。本次发布不包含本地 `docs/`、`tests/`、地图数据和测试集生成脚本。
-
-仓库只保存源码、测试、配置和文档。虚拟环境、`runs/`、`checkpoints/`、数据和模型权重不提交到 Git。独立克隆后需自行准备地图、测试集、训练数据及权重，地图与测试集统一放在仓库根目录的 `map/`、`testset/`；配置中的这两类路径已按仓库布局设置，其他数据与权重路径需按本机位置修改。后文的 `platform_next/` 指本仓库根目录，历史实验记录中的 MAexp 根目录命令需按本机布局调整。
-
-## 能用它做什么
-
-| 任务 | 当前实现 | 主要入口 |
+| 想做什么 | 配置位置 | 使用说明 |
 | --- | --- | --- |
-| 观察一次多车探索 | 地图加载、车辆运动、感知、碰撞、奖励、覆盖率、逐步图像及可选视频 | [单回合 runner](src/maexp/runners/simulation.py) |
-| 比较传统探索策略 | Voronoi、APF、RRT 选择探索目标，DWA 执行控制，可选 A* 导航 | [策略工厂](src/maexp/policies/factory.py) |
-| 批量采集训练数据 | 多地图、多回合采集，可按达标回合数补采，支持多进程 | [批量 runner](src/maexp/runners/batch.py)、[采集器](src/maexp/data/collection.py) |
-| 离线预训练 | 用规划目标和地图监督训练 ViT cross-attention actor，导出可评测权重 | [预训练循环](src/maexp/pretrain/taskexp.py) |
-| 在线强化学习 | IPPO / ITRPO / MAPPO / MATRPO / VDPPO / VDA2C，共享 ViT actor，分别适配局部、集中式和价值混合 critic | [RL 入口](src/maexp/rl/marllib_runner.py) |
-| 固定测试集评测 | 按指定地图和初态评测，记录覆盖率、奖励、路径长度、碰撞及结束原因 | [测试集加载](src/maexp/runners/evaluation.py) |
+| 评测规划策略或已有权重 | `configs/evaluation/<scene>/<policy>.yaml` | [评测](#评测) |
+| 生成预训练数据 | `configs/collection/<scene>.yaml` | [数据采集](#数据采集) |
+| 预训练共享 actor | `configs/pretrain/taskexp.yaml` | [预训练](#预训练) |
+| 从预训练权重继续 RL 学习 | `configs/rl/` | [强化学习](#强化学习) |
 
-当前地图库按 `maze`、`random`、`indoor`、`outdoor`、`dungeon`、`room` 六类最终版组织，数据位于各类型的 `seen/` 或 `unseen/`。Indoor 和 Outdoor 全部为 unseen。每类根目录有 `overview.png`，非空分区内附代表地图的 `_preview.png`；三个 `.npy` 数据文件保持统一格式。旧场景名 `random3` 和旧 `train/test` 配置保留兼容；`null` 按地图名称查找唯一分组。脚本、原始网格、旧地图及完整记录集中在 [map/support](map/support/README.md)。基础环境支持配置车辆数量；**现有学习模型与 RL 接入按三车实现**，不能据此假定学习策略支持任意规模集群。
+## 安装
 
-## 安装与环境
+先克隆仓库，后续命令均从仓库根目录执行。推荐使用 Linux x86_64；GPU 仿真需要 NVIDIA CUDA 驱动、CUDA Toolkit 的 `nvcc` 和 `g++`。导出视频另需 FFmpeg。
 
-完整训练环境使用 Linux x86_64、Python 3.8.20、PyTorch 1.9.0+cu111、Ray 1.8.0 和 MARLlib 1.0.3。基础 CPU 仿真可使用后面的独立 venv；六算法训练请使用本节的 Conda 环境。地图、测试集、预训练数据及权重需另行准备，安装不会自动下载这些资源。
-
-### 创建独立训练环境
-
-从仓库根目录执行。使用安装 `maexp` 的同一套 Miniconda，新建环境 `maexp_`：
+### 完整训练环境
 
 ```bash
-# 确认当前 conda 属于你要使用的 Miniconda。
-conda create -y -n maexp_ python=3.8.20 pip
-conda activate maexp_
+git clone https://github.com/DuangZhu/MAexp-platform-next.git
+cd MAexp-platform-next
+
+conda create -y -n maexp-platform python=3.8.20 pip
+conda activate maexp-platform
 export PYTHON="$CONDA_PREFIX/bin/python"
 
-# Gym 0.20.0 的旧元数据不兼容较新的 pip/wheel，先固定构建工具。
+# 固定构建工具以兼容 Gym 0.20.0。
 "$PYTHON" -m pip install pip==23.1.2 setuptools==65.5.0 wheel==0.38.0
-
-# CUDA 11.1 PyTorch wheel 自带运行库，不需要从旧环境复制包。
 "$PYTHON" -m pip install torch==1.9.0+cu111 torchvision==0.10.0+cu111 \
   -f https://download.pytorch.org/whl/torch_stable.html
 "$PYTHON" -m pip install -r requirements-train.txt -c constraints-train.txt
 "$PYTHON" -m pip install --no-deps --no-build-isolation -e .
+
 "$PYTHON" -m pip check
-```
-
-可以复用本机已有 wheel 或 pip 缓存。例如在依赖安装命令中增加 `--find-links /path/to/wheels`；离线安装还须准备所有间接依赖的 wheel，再增加 `--no-index`。不要复制旧环境的 `site-packages` 目录或其源码文件，也不要用 `conda --clone` 代替干净安装验证。
-
-如果 Miniconda 所在盘空间不足，可用同一 Conda 将环境建在其他磁盘，再继续执行上面的 pip 步骤。本次验证使用仓库 NAS 上的独立 Conda 环境：
-
-```bash
-conda create -y --prefix "$PWD/.venv-maexp_" python=3.8.20 pip
-conda activate "$PWD/.venv-maexp_"
-export PYTHON="$CONDA_PREFIX/bin/python"
-# 安装大 wheel 时，也将 pip 的缓存和临时文件放在有空间的磁盘。
-mkdir -p runs/install/tmp runs/install/pip-cache
-export TMPDIR="$PWD/runs/install/tmp"
-export PIP_CACHE_DIR="$PWD/runs/install/pip-cache"
-```
-
-`requirements-train.txt` 列出训练依赖，`constraints-train.txt` 锁定本次安装的完整间接依赖版本，包括 NumPy 1.20.3、Gym 0.20.0、protobuf 3.20.3、Pydantic 1.10.13，以及 Ray 1.8 所需的旧版 aiohttp/aioredis。不要在该环境中直接升级 Ray、Gym、NumPy 或 PyTorch；旧版接口是当前训练适配的组成部分。新平台不要求安装旧工作区的整份 `requirements.txt` 或 Open3D、timm；OpenCV 仍会作为 MARLlib / SuperSuit 的间接依赖安装。
-
-### 检查训练和 CUDA 环境
-
-所有 `scripts/` 入口均接受 `PYTHON` 环境变量；设置之后会使用新环境，覆盖脚本默认的 `.venv-rl`：
-
-```bash
-"$PYTHON" -c "import sys, maexp, torch; from maexp.rl.compat import prepare_subprocesses; prepare_subprocesses(); from marllib import marl; print(sys.executable, maexp.__file__, torch.__version__)"
-"$PYTHON" -c "import torch; assert torch.cuda.is_available(); x=torch.ones(2, device='cuda'); print('GPU count:', torch.cuda.device_count(), 'result:', (x+x).tolist())"
-"$PYTHON" scripts/check_environment.py
-```
-
-自检会核对依赖的实际导入位置，并将 `.py` / `.yaml` 与 wheel 的 `RECORD` 哈希比较。它面向干净环境；复用已经覆盖过源码的旧环境时，哈希不一致会报错，不要为了通过检查而再次应用补丁。
-
-GPU 仿真还需要系统提供 CUDA Toolkit 的 `nvcc` 和 C++ 编译器 `g++`；PyTorch wheel 本身不提供 `nvcc`。将编译器目录加入 `PATH`，然后检查并编译平台的 CUDA 量测/碰撞库：
-
-```bash
-command -v nvcc
-command -v g++
-"$PYTHON" -c "from maexp.agents.cuda_raycast import load_cuda_library; load_cuda_library(); print('CUDA simulation library ready')"
-# 同时检查 CUDA 张量、仿真库与依赖文件完整性。
 "$PYTHON" scripts/check_environment.py --cuda
 ```
 
-准备配置引用的资源后，检查实际入口。`--check` 校验配置而不启动训练；不能替代一次实际学习：
+训练依赖固定为 Python 3.8、PyTorch 1.9、Ray 1.8、MARLlib 1.0.3，请使用仓库提供的依赖和版本约束文件安装。安装不需要覆盖第三方源码。
+
+**每次激活环境后设置 `PYTHON`**，下面的启动脚本会使用该解释器。可以通过 `--find-links /path/to/wheels` 复用已有 wheel。
+
+### 仅运行 CPU 规划仿真或评测
+
+不需要训练和学习策略时，可只安装基础依赖：
+
+```bash
+python -m venv .venv
+export PYTHON="$PWD/.venv/bin/python"
+"$PYTHON" -m pip install -e .
+```
+
+使用 CPU 时，将 YAML 中的 `runtime.simulation_device` 设为 `cpu`；学习策略的推理设备由 `policy.model.device` 单独控制。
+
+## 准备数据与配置
+
+**地图、测试集、采集数据和模型权重需另行准备，不随仓库下载。** 地图与测试集按以下布局放置：
+
+```text
+map/<scene>/seen|unseen/
+    <map_name>_freespace.npy
+    <map_name>_obstacles.npy
+    <map_name>_boundary.npy
+testset/
+    maze_unseen.npz
+    indoor_unseen.npz
+    outdoor_unseen.npz
+    ...
+```
+
+每张地图包含空闲区域、障碍和边界三个点云文件；推荐使用 `float32 (N, 3)` 数组，平面地图的 z 坐标为 0。固定测试集 `.npz` 保存地图名称和三车初始状态，格式见 [测试集说明](testset/README.md)。
+
+运行前检查配置中的这些路径：
+
+| 参数 | 用途 |
+| --- | --- |
+| `environment.map_root` | 地图根目录 |
+| `evaluation.testset` | 评测测试集 |
+| `policy.model.checkpoint` | 学习策略评测权重 |
+| `data.roots` | 预训练采集数据目录列表 |
+| `rl.init_checkpoint` | RL 初始化使用的预训练权重 |
+| `experiment.output_dir` | 结果输出目录 |
+
+**YAML 中的相对路径以 YAML 所在目录为基准**；命令行路径以当前工作目录为基准。RL 的地图与车辆参数位于 `environment_config` 中。模板中的数据和权重路径需要替换为自己的资源位置。
+
+所有启动入口都支持 `--config YAML` 和 `--check`。先检查配置，再去掉 `--check` 实际运行；检查本身不启动仿真或训练。
+
+多节点运行时，各节点须使用一致的依赖环境，代码、数据和权重应以相同路径可见；在各节点激活环境并设置 `PYTHON` 后再启动。
+
+## 评测
+
+先运行一个规划策略样例。在现有 `configs/evaluation/maze/voronoi.yaml` 中将 `evaluation.max_episodes` 改为 `1`：
+
+```bash
+bash scripts/evaluate.sh --config configs/evaluation/maze/voronoi.yaml --check
+bash scripts/evaluate.sh --config configs/evaluation/maze/voronoi.yaml
+```
+
+将 `max_episodes` 恢复为 `null` 可运行测试集剩余全部回合；`evaluation.start_index` 指定起始回合。
+
+评测学习策略时，在对应 YAML 的 `policy.model.checkpoint` 中填写权重路径：
+
+```bash
+bash scripts/evaluate.sh --config configs/evaluation/indoor/vit_crossatt.yaml
+bash scripts/evaluate.sh --config configs/evaluation/outdoor/vit_crossatt.yaml
+```
+
+支持预训练导出的 `actor.pt` / `best_actor.pt` 和 RL 的 `checkpoint-N` 文件。使用 Tune checkpoint 时保留其 trial 目录中的 `params.json`；`policy.preprocessor.fit_map` 应与权重的训练设置一致。
+
+- 在 `configs/evaluation/<scene>/` 中选择策略；传统策略无需模型权重。
+- Indoor 固定测试集为 2000 回合，Outdoor 为 500 回合。
+- 默认关闭图片和视频。保存图片设置 `visualization.enabled: true`；导出视频再设置 `visualization.video.enabled: true`，并将 `visualization.video.ffmpeg` 指向可用的 FFmpeg。
+- 团队覆盖率严格超过 95% 记为探索成功；碰撞单独统计。覆盖率按地图空闲采样点的已观测比例计算。
+
+## 数据采集
+
+选择场景配置运行，输出目录会打印在终端：
 
 ```bash
 bash scripts/collect.sh --config configs/collection/maze.yaml --check
-bash scripts/evaluate.sh --config configs/evaluation/maze/voronoi.yaml --check
-bash scripts/pretrain_single.sh --check
-bash scripts/rl_single.sh --algorithm vda2c --check
+bash scripts/collect.sh --config configs/collection/maze.yaml
 ```
 
-### 平台内兼容与旧环境
-
-新平台将观测和算法适配放在 `src/maexp/rl/`：VDA2C 完整 Dict 观测处理位于 `value_mixing.py`，MAPPO/VDPPO 位于 `centralized.py`，TRPO 位于 `trust_region.py`，共享策略的整批更新调度位于 `execution.py`。这些模块通过平台注册的 Policy/Trainer 生效，不覆盖第三方安装目录。Pydantic 2 的历史环境兼容仅作用于当前平台进程；新环境固定 Pydantic 1，不需要该兼容分支。
-
-正常安装使用原始依赖包和平台自身的适配，不需要覆盖第三方源码，也不需要运行旧 MAexp 的 `modify.py` 或 MARLlib 的 `add_patch`。
-
-已有 `maexp` 环境仍可通过 `export PYTHON=/path/to/miniconda3/envs/maexp/bin/python` 复用。本机旧 `.venv-rl` 继承原 `maexp`，并不等同于本次验证的独立 NAS Conda 环境；新的干净环境可用于确认运行不再依赖旧源码覆盖。
-
-### 本次干净安装的验证范围
-
-2026-11-30，在 NAS 的 `.venv-maexp_` 独立 Conda 环境中，从原始 wheel 安装依赖，未复制旧环境的包目录，也未运行覆盖脚本。已完成：
-
-| 检查 | 结果 |
-| --- | --- |
-| 完整本地回归 | 425 项：401 通过、24 跳过，无失败 |
-| 依赖、自检与 CUDA 仿真库 | `pip check`、导入检查、CUDA 张量和仿真库加载通过 |
-| TaskExp 预训练 | CPU 训练/恢复回归及单 GPU AMP 一轮训练、checkpoint、actor 导出通过 |
-| 六算法实际 Trainer | 各完成两轮 CPU 更新，并保存/重新加载 checkpoint |
-| 多 GPU 学习 | IPPO/MAPPO/VDPPO/VDA2C 各完成双 GPU 两轮更新，核对每轮整批更新次数 |
-| 正式两卡启动链 | VDA2C 的 `fit()` → Tune → 1 GPU learner + 4 个各占 0.25 GPU 的采样 worker 完成两轮，GPU 隔离校验和 checkpoint 加载通过 |
-| 六算法 GPU 与评测链路 | 各完成单 GPU 短学习；导出 actor 后各跑 indoor/outdoor 一个三步样例，共 12 个完成 |
-| 仿真一致性 | 5 项真实 CUDA 对 CPU 的量测、碰撞和采集对照通过 |
-| 第三方源码完整性 | 训练前后检查 Ray、MARLlib、PyTorch、torchvision、Gym 共 3092 个源码/配置文件，均与 wheel 记录一致 |
-
-这些是小数据与短训练验证，不代表探索性能已收敛。双节点 16 卡端到端训练仍需实际集群验收；ITRPO/MATRPO 的多 learner GPU 限制仍适用。
-
-## 先跑一次 CPU 评测
-
-以下命令从本仓库根目录执行。先准备 `map/maze/unseen/map70..map79` 的 freespace、obstacles、boundary 三类 `.npy`，以及 `testset/maze_unseen.npz`，并按本机位置修改 YAML 路径。固定测试集统一为 `.npz`，读取不依赖 PyTorch；格式与历史数据说明见 [testset/README.md](testset/README.md)。
-
-**第一次运行先将 `configs/evaluation/maze/voronoi.yaml` 的 `evaluation.max_episodes` 改为 `1`**；完整测试时恢复为 `null`。
-
-```bash
-cd /path/to/MAexp-platform-next
-python -m venv .venv
-.venv/bin/python -m pip install -e .
-.venv/bin/python -m maexp --config configs/evaluation/maze/voronoi.yaml
-```
-
-该配置在 CPU 上使用三车、360 束 raycast_2d、Voronoi 和原始 DWA，每回合最多 600 个物理步，地图与初态来自固定测试集。默认关闭图片与视频，先查看输出目录的 `summary.json` 和 `episodes.jsonl`。最终地图统一为有限数值 `float32 (N,3)` 平面点云、z=0，每张图有 freespace、obstacles、boundary 三件套；读取器仍兼容旧 `(N,2)` 文件。地图、测试集不随安装自动生成。
-
-**YAML 内的资源路径相对 YAML 所在目录解析**，包括地图、输出目录、测试集和权重。也可从其他工作目录启动并传入配置的绝对路径。后文命令除另有说明外仍从 `platform_next/` 执行。
-
-## 一次探索怎样运行
-
-探索策略决定“去哪里”，全局规划器决定“怎样绕到那里”，局部规划器决定“此刻怎样开车”。普通仿真、批量评测与采集共用以下执行链：
-
-```mermaid
-flowchart TD
-    E[ExplorationEnv：车辆、地图与传感器] --> O[当前观测：点云、自身状态、通信关系]
-    O --> P[policy 内部预处理：历史地图与模型输入]
-    P --> G[探索策略：输出世界坐标目标]
-    G --> A[可选 A*：路径与途经点]
-    G --> L[DWA：局部避障与控制采样]
-    A --> L
-    O --> L
-    L --> C[加速度、转向角]
-    C --> E
-```
-
-具体调度在 [run_simulation](src/maexp/runners/simulation.py)：先 `env.reset()`，再 `policy.act(observation)`；有 A* 时生成途经点，DWA 根据当前观测与目标产生控制，最后调用 `env.step(controls)`。每个物理步之后更新观测、统计和日志，未结束时再请求决策。策略可缓存目标，因此每步调用 `act()` 不等于每步重新选点。
-
-| 层次 | 负责什么 | 对应代码 |
+| 场景 | 配置 | 采集策略 |
 | --- | --- | --- |
-| 环境与任务 | 同步推进车辆、检测碰撞、产生量测、计算奖励与结束条件 | [envs/exploration.py](src/maexp/envs/exploration.py) |
-| 车辆与感知 | 车辆几何、运动学；legacy 点云感知或二维射线雷达 | [agents/vehicle.py](src/maexp/agents/vehicle.py)、[agents/sensors.py](src/maexp/agents/sensors.py) |
-| 观测与决策接口 | `PointCloudObservation`；`PolicyDecision` 的目标/控制、有效掩码与诊断 | [core/observations.py](src/maexp/core/observations.py)、[policies/base.py](src/maexp/policies/base.py) |
-| 策略内部预处理 | 累积跨步历史、按通信规则共享信息、生成栅格或模型输入 | [policies/preprocessors/](src/maexp/policies/preprocessors/) |
-| 探索决策 | Voronoi/APF/RRT 前沿目标，或 ViT cross-attention 学习目标 | [policies/planning/](src/maexp/policies/planning/)、[policies/learned/](src/maexp/policies/learned/) |
-| 全局与局部规划 | A* 输出路径和途经点；DWA 输出加速度与转向角 | [global_planners/astar.py](src/maexp/global_planners/astar.py)、[local_planners/dwa.py](src/maexp/local_planners/dwa.py) |
-| 实验组织与展示 | 组装组件、记录产物、批量执行；从调试快照渲染图像 | [runners/](src/maexp/runners/)、[visualization/](src/maexp/visualization/) |
+| Maze | `configs/collection/maze.yaml` | Voronoi |
+| Random | `configs/collection/random.yaml` | RRT |
+| Room | `configs/collection/room.yaml` | RRT |
+| Dungeon | `configs/collection/dungeon.yaml` | APF |
 
-### 观测、历史与真值的边界
+修改 `collection.target_saved_episodes` 设置达标回合数，`collection.workers` 设置并行采集进程数。仅通过筛选的回合和目标会保存为训练样本。
 
-环境提供的是**当前量测**：各车世界坐标系的 free/static obstacle/dynamic 点云、自身后轴状态、传感器原点、时间戳和碰撞状态，以及 batch 的物理步、episode 和通信矩阵。状态约定为 `[x, y, speed, heading]`，单位分别为米、米、米/秒、弧度。
+## 预训练
 
-跨步地图记忆属于策略内部。传统策略可在通信连通组内融合收到的历史；断连后不再收到其他组的新量测。学习策略保留逐车独立历史，通过通信邻居输入交互。动态车辆点不写入静态地图，DWA 独立维护所需的静态障碍历史。
-
-环境真值用于仿真、覆盖率统计、渲染以及离线 GT 监督，策略决策不读取完整真实占据图。需要注意，`vit_crossatt` 的 `fit_map: true` **使用已知地图边界与分辨率作为几何先验**，将各车已观测历史缩放到模型工作区；它不是无地图尺寸先验的设置。
-
-### 三类目标与时钟
-
-- **探索目标**：policy 输出的最终目的地；采集样本的 `goals` 记录它。
-- **导航途经点**：启用 A* 后供 DWA 跟踪的中间点，不等于探索标签。
-- **运动控制**：DWA 输出的 `[acceleration, steering_angle]`，驱动车辆执行一个物理步。
-
-物理步长度由 `environment.dt` 决定；策略的 `replan_interval` 按物理步计数，DWA 的预测时长为 `prediction_steps × dt`。RL 的一个决策步包含 `rl.local_steps` 个物理步，不能直接把 RL 步数当作仿真步数比较。
-
-A* 的 `goal_blocked/no_path` 会回传策略，触发失败目标禁选和有限次数重选；无有效目标/途经点时制动。传统策略的失败记忆见 [goal_memory.py](src/maexp/policies/planning/goal_memory.py)。关闭 A* 时没有这条自动失败反馈。
-
-## 用 YAML 选择实验
-
-配置按用途分为四个目录，目录中的文件是可复用模板：
-
-| 目录 | 内容 |
-| --- | --- |
-| `configs/collection/` | 平铺四份采集配置，每个训练场景保留一种方法 |
-| `configs/pretrain/` | TaskExp 数据来源、预训练与恢复设置 |
-| `configs/rl/` | 两份场景配置：maze 两卡、mixed 十六卡；默认 VDA2C，可切换算法 |
-| `configs/evaluation/<scene>/` | 各方法固定测试集全集评测，默认关闭可视化 |
-
-配置索引见 [configs/README.md](configs/README.md)，六个推荐启动入口见 [scripts/README.md](scripts/README.md)。所有入口支持 `--config` 和 `--check`，检查不会启动训练、仿真或写入结果。统一 Python 入口是 `python -m maexp --config CONFIG.yaml`。模式分发见 [__main__.py](src/maexp/__main__.py)，配置校验与路径展开见 [core/config.py](src/maexp/core/config.py)。
-
-| 运行方式 | 配置选择 | 行为 |
-| --- | --- | --- |
-| 单次仿真 | `experiment.mode: simulate`，无 `collection/evaluation` 块 | 运行一张地图上的一个回合 |
-| 数据采集 | `simulate` 加 `collection` 块 | 多地图多回合，筛选并保存训练样本 |
-| 批量评测 | `experiment.mode: evaluate` 加 `evaluation` 块 | 按测试集顺序执行；省略 mode 时可由 evaluation 推断 |
-| 预训练 | `experiment.mode: pretrain` | 独立 PyTorch 训练循环 |
-| 强化学习 | `experiment.mode: train` | MARLlib 原生 `method.fit()` |
-
-`collection` 与 `evaluation` 互斥，**没有 `collect` mode**。预训练和 RL 使用各自的配置解析器，不要求沿用完整仿真 YAML 结构。
-
-仿真配置主要分为 `experiment`（种子、输出）、`environment`（地图、时间步、碰撞、奖励）、`agents`（车辆与传感器）、`policy`（探索策略及预处理）、`global_planner`、`local_planner`、`runtime` 和 `visualization`。建议复制最接近的现有 YAML 修改。
-
-| 想运行的实验 | 配置示例 |
-| --- | --- |
-| Voronoi：Maze / Random / Indoor / Outdoor | [Maze](configs/evaluation/maze/voronoi.yaml)、[Random](configs/evaluation/random/voronoi.yaml)、[Indoor](configs/evaluation/indoor/voronoi.yaml)、[Outdoor + A*](configs/evaluation/outdoor/voronoi.yaml) |
-| APF | [Maze](configs/evaluation/maze/apf.yaml)、[Random](configs/evaluation/random/apf.yaml)、[Outdoor](configs/evaluation/outdoor/apf.yaml) |
-| RRT | [Maze](configs/evaluation/maze/rrt.yaml)、[Random](configs/evaluation/random/rrt.yaml)、[Outdoor](configs/evaluation/outdoor/rrt.yaml) |
-| Dungeon / Room 固定测试集评测 | [Dungeon](configs/evaluation/dungeon/)、[Room](configs/evaluation/room/) 各含 Voronoi、RRT、APF、ViT；每个环境 2000 回合，公共条件与混合学习任务一致：6 m/s、900 步、15 步决策、DWA、无 A*，分别使用 0.5 m / 1 m 点间距；默认关闭图片和视频 |
-| ViT cross-attention 学习策略 | [Maze 测试集](configs/evaluation/maze/vit_crossatt.yaml)、[Random 测试集](configs/evaluation/random/vit_crossatt.yaml)、[Indoor](configs/evaluation/indoor/vit_crossatt.yaml)、[Outdoor](configs/evaluation/outdoor/vit_crossatt.yaml) |
-| 数据采集 | [Maze：Voronoi](configs/collection/maze.yaml)、[Random：RRT](configs/collection/random.yaml)、[Room：RRT](configs/collection/room.yaml)、[Dungeon：APF](configs/collection/dungeon.yaml) |
-| Maze 训练地图批量采集 | [map0–69，目标 5000 个达标回合](configs/collection/maze.yaml) |
-| Random RRT 批量采集 | [map0–70（缺失map24除外），目标15000个达标回合](configs/collection/random.yaml) |
-| TaskExp 预训练 | [统一 TaskExp 配置：单节点 8 卡 / 双节点 16 卡](configs/pretrain/taskexp.yaml) |
-| MARL 强化学习 | [Maze 两卡](configs/rl/vda2c_maze.yaml)、[Mixed 十六卡](configs/rl/vda2c_mixed.yaml) |
-
-**每个 scene + policy 只有一份评测配置。** 同一方法在同一场景的各张地图共用这份配置；不同方法、或同一方法在不同场景可以分别设置参数。 六类场景均使用固定测试集的全部回合；Indoor 为 2000 回合/72 张地图，Outdoor 为 500 回合/34 张地图。切换权重直接修改同一文件中的 `policy.model.checkpoint`，短测使用 `evaluation.max_episodes`，不再按地图、步数或 checkpoint 编号复制模板。
-
-Room 的 `testset/Final_testdata_room_test_2000.npz` 覆盖 test 分区 map1500–1999 的全部 500 张地图，每张 4 个回合；Dungeon 的 `Final_testdata_dungeon_test_2000.npz` 从官方 2001 张 test 地图中以 seed 4 无放回选取 2000 张，每张 1 个回合。两者均为三车，初始速度为 0，复用训练时的随机可通行点与朝向生成方式，并通过训练的起始碰撞检查（2.25 m 间距）。同名 JSON 保存地图顺序、每回合初态/种子、哈希和验证结果，原 10 回合测试集及训练初态归档至 `testset/archive/`。Room/Dungeon 的学习配置默认使用混合任务 `dlcejtw5nbnv49ih` 的 checkpoint-10200，`fit_map: true`；更换工作区时需准备对应数据及权重。
-
-更换场景时还要核对地图分辨率、车辆尺度、感知量程与 planner 安全间距。传统策略的 `policy.preprocessor.origin/shape/resolution` 是显式工作区，需覆盖量测范围；不能只改地图名。
-
-## 从采集到训练、再到评测
-
-### 1. 用规划策略生成数据
+在 `configs/pretrain/taskexp.yaml` 中设置 `data.roots`，指向采集产生的 `collect_*` 目录，并按显存调整 `pretrain.batch_size`。
 
 ```bash
-.venv/bin/python -m maexp --config configs/collection/maze.yaml
+bash scripts/pretrain_single.sh --config configs/pretrain/taskexp.yaml --check
+
+# 单节点，默认 8 卡；可用 NPROC_PER_NODE 调整进程数。
+NPROC_PER_NODE=8 bash scripts/pretrain_single.sh --config configs/pretrain/taskexp.yaml
 ```
 
-这个配置在 70 张 Maze 训练地图中循环采样，累计保存 5000 个达标回合。需要短测时调小 `collection.target_saved_episodes`。未达标回合不计入目标，多进程数由 `collection.workers` 控制。
-
-[EpisodeCollector](src/maexp/data/collection.py) 保存每辆车的**独立探索历史、状态、通信关系及最终探索目标**。采集地图使用每图统一的世界坐标画板，数据 `input` 是 `uint8[A,3,X,Y]`：三个通道分别为自身累计空闲区域、累计边界、当前位置与直接通信邻居位置。它没有做模型所需的居中裁剪或缩放。
-
-回合按覆盖率筛选，各车标签再按目标有效性、采样区间起止碰撞与折扣回报筛选，结果写入 `training_mask`。当前精简 schema2 样本保存 10 个字段；地图 GT 每图一份。**最终样本不保存原始点云、完整 transition 或 reward/Return**，无法仅凭样本重新计算回报筛选。字段表和加载示例见 [采集格式与操作参考](docs/experiment-reference.md#单来源多地图数据采集)。
-
-### 2. 固定数据范围并预训练
-
-```text
-原始 collect_* → 数据快照 → 样本索引 → TaskExp 预训练 → actor.pt
-```
-
-快照固定已发布回合的范围，并通过符号链接引用原始样本；**快照不是备份，需保留原始数据**。训练 YAML 的 `data.roots` 填快照内各个 `collect_*` 子目录。启动脚本自动构建或校验索引，训练时仍按索引读取 NPZ 并预处理，不是提前缓存所有模型张量。
-
-修改数据路径及独立输出目录后，在含 PyTorch 的环境中启动：
+采集仍在进行时，可先固定已完成回合的数据范围，再将 `data.roots` 指向快照内的 `collect_*` 子目录：
 
 ```bash
-# 将 /path/to/python 替换为含 PyTorch 的解释器。
-PYTHON=/path/to/python NPROC_PER_NODE=8 bash scripts/pretrain_single.sh \
-  configs/pretrain/taskexp.yaml
+"$PYTHON" -m maexp.data.snapshot --roots /path/to/collect_run \
+  --output runs/data_snapshots/my_dataset
 ```
 
-[CollectionDataset](src/maexp/data/taskexp.py) 执行数据校验、去重、按地图划分与输入转换；[TaskExpModel](src/maexp/models/taskexp.py) 复用 [ViTCrossAttModel](src/maexp/models/vit_crossatt.py)，训练目标区域分类、当前位置回归和地图重建，区域内偏移损失由 `loss_weights.point` 配置。GT 是训练监督，不作为 actor 输入。多场景训练使用 `fit_map: true`。
+快照通过链接引用原始样本，需保留原始采集目录。预训练启动时自动准备样本索引。
 
-`last.pt` 保存完整训练状态；`actor.pt` / `best_actor.pt` 供推理使用。`resume` 要求数据指纹、训练契约和卡数等一致；更换数据后用 `init_checkpoint` 初始化 actor 并开始新训练。完整命令见 [快照与索引流程](docs/experiment-reference.md#从采集到预训练的数据准备流程)，模型与恢复细节见 [预训练说明](src/maexp/pretrain/README.md)。
-
-### 3. 用在线交互继续强化学习
-
-RL 环境适配器 [JointExploration](src/maexp/rl/environment.py) 将网络的 **64 区域分类 + 二维偏移** 解码为世界坐标目标，随后由 DWA 连续执行若干物理步；奖励为这些物理步的环境奖励之和。RL 直接在线采样，不使用采集阶段的回报/覆盖率过滤。
-
-支持 **IPPO、ITRPO、MAPPO、MATRPO、VDPPO、VDA2C**，通过 [模型适配](src/maexp/rl/model.py) 和 [环境适配](src/maexp/rl/backend.py) 复用同一个 ViT Cross-Attention actor，统一由 [MARLlib `method.fit()` 入口](src/maexp/rl/marllib_runner.py) 训练。只保留两份自包含配置：[maze 两卡](configs/rl/vda2c_maze.yaml) 和 [mixed 十六卡](configs/rl/vda2c_mixed.yaml)，文件名为兼容旧命令保留，算法由 `rl.algorithm` 决定。
-
-IPPO/ITRPO 使用局部 critic；MAPPO/MATRPO 使用训练时的联合观测 critic；VDPPO/VDA2C 使用 QMix（或 VDN）价值混合。六算法保留相同的 actor 通信规则，因此 IPPO/ITRPO 不是无通信基线。预训练只初始化 actor，critic/mixer 从头初始化；actor 的可学习参数继续参与 RL 更新。
+双节点各 8 卡时，在两个节点分别执行以下命令，将 `NODE0_IP` 替换为节点 0 的可达地址：
 
 ```bash
-# 在 platform_next/ 内执行。--check 不创建文件，也不启动 Ray 或训练。
-bash scripts/rl_single.sh --check
-CUDA_VISIBLE_DEVICES=0,1 bash scripts/rl_single.sh
-# 从同一预训练权重开始 MAPPO，其他算法只需替换 mappo。
+# 节点 0
+NNODES=2 NPROC_PER_NODE=8 NODE_RANK=0 MASTER_ADDR=NODE0_IP \
+  bash scripts/pretrain_multi.sh --config configs/pretrain/taskexp.yaml
+# 节点 1
+NNODES=2 NPROC_PER_NODE=8 NODE_RANK=1 MASTER_ADDR=NODE0_IP \
+  bash scripts/pretrain_multi.sh --config configs/pretrain/taskexp.yaml
+```
+
+`actor.pt` 和 `best_actor.pt` 可直接用于评测或 RL 初始化。恢复预训练设置 `pretrain.resume` 为完整的 `last.pt` 或周期 checkpoint，并保持数据、训练参数和进程规模一致；更换数据或规模时使用 `pretrain.init_checkpoint` 开始新训练。
+
+## 强化学习
+
+六种算法共用 ViT Cross-Attention actor，保留通信机制；IPPO/ITRPO 使用局部 critic，MAPPO/MATRPO 使用集中式 critic，VDPPO/VDA2C 使用价值混合。
+
+### 单机两卡：Maze
+
+一张 GPU 用于学习，另一张供四个采样 worker 共享。通过 `--algorithm` 选择算法，通过 `--init-checkpoint` 指定预训练权重：
+
+```bash
 bash scripts/rl_single.sh --algorithm mappo --init-checkpoint /path/to/best_actor.pt --check
-CUDA_VISIBLE_DEVICES=0,1 bash scripts/rl_single.sh --algorithm mappo --init-checkpoint /path/to/best_actor.pt
-# PYTHON=/path/to/python 可覆盖兼容 MARLlib/Ray 的解释器。
+CUDA_VISIBLE_DEVICES=0,1 bash scripts/rl_single.sh \
+  --algorithm mappo --init-checkpoint /path/to/best_actor.pt
 ```
 
-`--algorithm` 切换算法时使用对应默认专用参数，`--init-checkpoint` 路径相对当前工作目录；YAML 路径仍相对 YAML 所在目录。自定义算法超参数在 YAML 中设置，例如：
+可选名称为 `ippo`、`itrpo`、`mappo`、`matrpo`、`vdppo`、`vda2c`。自定义参数在 YAML 的 `rl.algorithm`、`rl.algorithm_params` 中设置；修改场景环境使用 [Maze 配置](configs/rl/vda2c_maze.yaml)。
 
-```yaml
-rl:
-  algorithm: mappo
-  algorithm_params:
-    clip_param: 0.2
-    vf_clip_param: 10.0
-    kl_coeff: 0.2
-    num_sgd_iter: 2
-```
+### 双节点十六卡：Mixed
 
-IPPO/MAPPO/VDPPO 支持上面的 PPO 参数，VDPPO/VDA2C 另外支持 `mixer: qmix|vdn`。ITRPO/MATRPO 支持 `kl_threshold`（默认 0.01）、`accept_ratio`（0.1）、`critic_lr`（0.00005）、`cg_steps`（10）、`damping`（0.1）、`backtrack_steps`（10）；每批做一次信赖域 actor 更新及独立 critic SGD。TRPO 的 critic 特征从 actor 分离梯度，防止 critic 更新绕过 actor 的 KL 约束。传错算法的参数会直接报错。
-
-**资源限制：ITRPO/MATRPO 当前仅支持 CPU 或一个 learner GPU，可使用 maze 两卡布局；八卡 learner 的十六卡配置会在启动前报错。** IPPO/MAPPO/VDPPO/VDA2C 保留十六卡配置入口，多节点实跑需要在实际集群单独验收。
-
-每次启动创建新实验，带时间戳的启动副本放入 `runs/configs/`，其中环境和权重引用展开为绝对路径。`--config /path/to/config.yaml` 可指定其他训练模板。maze 从全量预训练 `best_actor.pt` 初始化；1 GPU learner、4 个采样 worker 各 0.25 GPU，共两卡；每次决策 15 个物理步、每回合最多 40 次决策；学习率 `1e-4`、熵系数 `1e-3`。`batch_episode=2` 对应目标批量 80，原生采样取整可能超过该值。
-
-Ray 的 placement group 将 learner 与四个采样 worker 分配到不同 GPU。`gpu_assignment.json` 记录实际分配，全部到齐且隔离时 `verified: true`。入口启动独立 Ray runtime；通过 `RAY_TMPDIR` 指定临时目录（脚本默认 `/dev/shm`）。兼容环境为 MARLlib 1.0.3 / Ray 1.8.0。
-
-双节点四场景训练使用 [scripts/rl_multi.sh](scripts/rl_multi.sh) 和
-[vda2c_mixed.yaml](configs/rl/vda2c_mixed.yaml)：一个节点的 8 张卡执行 learner
-更新，另一个节点的 8 张卡各运行一个采样 worker，从 `20261114` FP32 resume 实验的
-`best_actor.pt` 初始化。两节点启动命令、共享路径要求及验证方式见 [16 卡训练说明](docs/rl-16gpu.md)。
-
-每 300 iteration 及结束时由 Tune 保存 checkpoint，结果在新实验目录的 `<algorithm>_vit_crossatt_<scene>/` 下，包括 `params.json`、`result.json`、`progress.csv` 和 TensorBoard 日志。六算法权重均通过现有 `vit_crossatt` 评测入口加载。当前入口只支持新实验，`rl.resume` 必须为 null；预训练初始化不恢复 RL 优化器，预训练自身的断点恢复仍由 `pretrain.resume` 配置。
-
-#### 统一 DWA
-
-[唯一 DWA 实现](src/maexp/local_planners/dwa.py) 是已验证的原始 `env_v8` 移植版（原名 `legacy_dwa.py`），配置名称统一为 `dwa`：
-
-```yaml
-local_planner:
-  name: dwa
-  params:
-    acceleration_samples: 3
-    steering_samples: 25
-    prediction_steps: 3
-    multi_para: 4.0
-    obstacle_weight: 100.0
-```
-
-预测与评分保留原始候选排列、未限速/未归一化航向的预测、终点车身中心距离和对数障碍惩罚。实际车辆推进由环境负责；无有效目标时制动，碰撞车辆不再控制。障碍来自已测静态历史与当前动态点云。可选 A* 负责路径点切换及障碍膨胀，DWA 接收其当前路径目标。各场景配置保留原有的候选采样数、预测步数和障碍权重；不再使用 `speed_limit`、`safety_margin`、`clearance_distance`、`goal_tolerance` 这些被删除实现的参数。原有 A* 安全余量已迁入 `global_planner.params.obstacle_inflation_radius`。
-
-RL 每个完整回合结束时打印 `event: rl_episode_end` JSON，包含采样/评估阶段、worker、地图、覆盖率、奖励、步数、碰撞数与结束原因。
-
-### 4. 学习策略与规划策略统一评测
-
-所有策略通过同一条 `python -m maexp --config ...` 入口运行。固定测试集共用 `run_batch → run_simulation`，使用同一地图映射、初态、seed 规则和指标归约。学习策略只在模型加载和目标生成处不同，没有独立的学习评测循环。
-
-```text
-configs/evaluation/
-├── maze/       # voronoi.yaml / apf.yaml / rrt.yaml / vit_crossatt.yaml
-├── random/    # voronoi.yaml / apf.yaml / rrt.yaml / vit_crossatt.yaml
-├── indoor/     # voronoi.yaml / vit_crossatt.yaml
-└── outdoor/    # voronoi.yaml / apf.yaml / rrt.yaml / vit_crossatt.yaml
-```
-
-[当前 Maze 学习评测 YAML](configs/evaluation/maze/vit_crossatt.yaml) 默认直接引用MARLlib `checkpoint-9900`，`fit_map: true`。无需先手动导出 actor；原生 Tune checkpoint 文件或其 `checkpoint_N/` 目录、历史 RLlib checkpoint、原生 actor `.pt` 和预训练 `.pt` 均沿用统一权重加载器。Tune 的 `params.json` 从 trial 目录读取，`actor.` 前缀在内存中转换；所有 actor 参数严格加载。多个 checkpoint 的 trial 根目录不会自动选择“最新”权重。
+[Mixed 配置](configs/rl/vda2c_mixed.yaml) 在 Maze、Random、Room、Dungeon 场景间采样。一节点的 8 张 GPU 用于学习，另一节点的 8 张 GPU 用于采样。两个节点需使用相同配置，并能访问相同路径的代码、数据与权重：
 
 ```bash
-# 从本仓库根目录运行，选择已具备 PyTorch 的解释器。
-PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/maze/vit_crossatt.yaml
-PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/maze/voronoi.yaml
-PYTHONPATH=src .venv-rl/bin/python -m maexp --config configs/evaluation/random/apf.yaml
+# 节点 0；将 NODE0_IP 替换为可达地址。
+NODE_RANK=0 MASTER_ADDR=NODE0_IP bash scripts/rl_multi.sh \
+  --algorithm mappo --init-checkpoint /path/to/best_actor.pt
+# 节点 1
+NODE_RANK=1 MASTER_ADDR=NODE0_IP bash scripts/rl_multi.sh \
+  --algorithm mappo --init-checkpoint /path/to/best_actor.pt
 ```
 
-| 公共条件 | Maze | Random |
-| --- | --- | --- |
-| 固定测试集 | Final_testdata_mazes_test.npz，map70–79 | Final_testdata_randoms_test.npz，map71–80 |
-| 基础 seed | 4，回合 seed = 4 + 测试集索引 | 同左 |
-| 物理预算 / 策略周期 | 600 步 / 规划15步、学习20步 | 900 步 / 四种方法均15步 |
-| 车辆速度 / 雷达范围 / 通信范围 | 8 / 10 / 800 m | 8 / 12 / 8000 m |
-| 传感器 | raycast_2d，360 束，map_points | 同左 |
-| DWA | 原始实现，3×25 候选，3 步预测，multi_para=4 | 同左，multi_para=3 |
-| 全局规划 / 可视化 | A* 关闭，图片视频默认关闭 | 同左 |
+**ITRPO/MATRPO 的 GPU 训练仅支持一个 learner GPU，请使用单机两卡入口。** 十六卡配置适用于 IPPO/MAPPO/VDPPO/VDA2C。
 
-以下数值描述当前 YAML 默认设置；各方法与场景可独立调整，不要求跨方法参数一致。按用户指定，Maze规划策略周期为15步，学习策略为20步；600步内分别最多40次和30次决策，Random 四种方法当前模板统一最大速度8 m/s、每15步决策，900步内最多60次。周期不同的策略不属于相同决策次数的比较。规划评测显式设置 `policy.params.async_replan: false`，仅在固定周期更新目标；到达或失效不触发提前重选。策略自己的预处理与通信融合仍属于算法差异；学习模型的 `fit_map` 必须符合权重契约。Random 使用 checkpoint_random/checkpoint-8100，环境感知和学习推理使用 CUDA（传统规划及 DWA 仍在 CPU），改用统一射线感知后的性能需要重新评测。这里的统一传感器是本次确定的新对照协议，不声称逐位复现旧平台。
+RL 入口创建新实验，`rl.resume` 必须为 `null`；`--init-checkpoint` 只初始化 actor，不恢复 RL 优化器。
 
-规划参数参考旧平台 `yaml/maze_ft.yaml`、`yaml/random_ft.yaml` 和 `env_v8_ft.py:add_ft_config`。Maze/Random 的 RRT 聚类半径分别为 3/10，扩展距离为 20/30；Voronoi 聚类半径为 15/3；APF 吸引系数为 1/5，智能体排斥系数为 1/10，重复访问惩罚为 5/15。旧 Maze APF 的 `clear_disk:false` 对应 `clear_radius:0`，取消近处前沿排除；直接套用旧半径 15 会过滤 10 米雷达内的目标。Random 的半径保留 10。当前 Random 加速评测将 APF 的 max_clusters/num_iters 设为2/100，RRT 的 max_iterations/max_candidates/frontier_sample_probability 设为200/16/0.5；这些搜索设置有意偏离旧平台。旧 `clear_disk:true` 对未知地图的修改、随机备用目标细节和旧 RRT 的搜索实现没有重新引入，因此算法实现仍以当前平台为准。
+## 查看结果
 
-Indoor/Outdoor 均使用正式固定全集：Indoor 2000 回合/72 张地图、1000 步、无 A*；Outdoor 500 回合/34 张地图、5000 步、启用 A*。学习策略采用已验证的 DWA 与无进展恢复配置；各方法的策略周期和规划参数独立设置，具体值以对应 YAML 为准。
+结果保存到 `experiment.output_dir` 指定的位置，每次运行的实际目录会打印在终端。
 
-每个批量评测的 `metadata.json` 保存 `evaluation_protocol.sha256` 和对应条件，涵盖测试集及地图内容哈希、测试窗口、seed、传感器、车辆、奖励、预算、导航、策略周期及 `async_replan`。协议版本为2，不能与此前未记录该开关的指纹混用。对比时核对指纹对应的实际条件并说明参数差异；当前 Maze 规划与学习的指纹因 15/20 步周期而不同。还需检查 `completed/failed`；策略名称和权重不进入公共条件指纹。`episodes.jsonl` 保留每回合覆盖率、奖励、路径和碰撞等指标，汇总仍使用原有统计口径。单图模式继续使用共同的仿真 runner 和原有 summary。
-
-`async_replan` 是事件触发开关，不表示多线程：`false` 时仍每步接收新观测、更新通信关系并融合邻居地图，只在周期到达时选目标；`true` 时允许目标到达、失效或通信合组冲突触发提前分配。批量评测默认 `false`，采集和普通仿真默认 `true`，均可在 YAML 显式覆盖。`configs/evaluation` 的全集模板均显式关闭；Voronoi 采集模板显式开启，Random RRT 15000回合模板显式关闭，以保持固定15步决策。碰撞车辆始终立即停用。A* 自身的路径更新仍由全局规划配置控制；学习策略在 A* 失败时的备用区域重选单独记录为 `navigation_reselection`，不可与固定目标调度混为一谈。Maze/Random 不使用 A*。
-
-第一次验证可在同一 YAML 中设置 `evaluation.max_episodes: 1`，完整评测恢复为 `null`。修改预算或传感器时，只需修改对应方法与场景的 YAML；回归测试检查配置可加载与资源有效，不强制跨方法或跨场景参数一致。
-
-## 依赖与 CPU / GPU 分工
-
-| 功能 | 额外要求与计算位置 |
+| 任务 | 主要产物 |
 | --- | --- |
-| 传统策略 CPU 仿真 | 基础依赖即可；不要求 PyTorch、Ray 或 MARLlib |
-| 学习策略与预训练 | 可选安装 `pip install -e '.[learning]'`，提供 PyTorch；具体设备由策略/训练配置指定 |
-| CUDA 环境感知 | `runtime.simulation_device: cuda`，要求 `raycast_2d`、CUDA PyTorch、NVIDIA GPU、`nvcc` 与 C++ 编译器；首次使用编译内核 |
-| 强化学习 | 单独准备兼容 MARLlib/Ray 的环境，见上一节 |
-| MP4 导出 | FFmpeg；仅保存 PNG 时不需要 |
+| 评测 | `summary.json` 汇总覆盖率和成功率，`episodes.jsonl` 保存逐回合指标 |
+| 采集 | `episodes/*/step_*.npz` 样本、`maps/*/GT.npz` 地图监督与采集统计 |
+| 预训练 | `metrics.jsonl`、`last.pt`、周期 checkpoint、`actor.pt`、`best_actor.pt` |
+| RL | Tune checkpoint、`params.json`、`result.json`、`progress.csv`、TensorBoard 日志 |
 
-CUDA 环境加速射线、点云可见性、车辆遮挡和碰撞检测，返回 NumPy 观测；运动学、历史合并、奖励、传统探索算法与 DWA 仍在 CPU。`policy.model.device` 控制学习策略推理设备，与环境设备分别配置。**开启 CUDA 感知不表示整个仿真或所有规划都在 GPU 上运行。**
+## 更多说明与许可
 
-省略传感器配置时使用 `legacy`；`raycast_2d` 提供二维首次命中射线感知，可选 `free_space: map_points` 或 `ray_cells`。前者返回扫到的原地图采样点，后者返回实际穿过的空闲栅格中心，适合稀疏点云地图。具体语义见 [感知说明](docs/experiment-reference.md#选择感知模型)。
+- [配置索引](configs/README.md)
+- [启动脚本说明](scripts/README.md)
+- [TaskExp 预训练说明](src/maexp/pretrain/README.md)
+- [测试集格式](testset/README.md)
 
-## 输出在哪里，怎样读结果
-
-输出位置由 `experiment.output_dir` 决定。仿真、评测与采集创建带时间及标识的子目录；统一预训练模板启用 `unique_run`，按此前缀生成包含拓扑、时间和编号的同级独立目录，实际路径记录在日志和配置快照中。
-
-| 类型 | 关键产物 | 先看什么 |
-| --- | --- | --- |
-| 仿真 `run_*` | 原始/解析配置、`metadata.json`、`steps.jsonl`、`summary.json`、可选 `frames/` 与视频 | `summary.json` 看终态；图像看轨迹；逐步日志定位目标与控制 |
-| 评测 `eval_*` | 批次配置与 metadata、`episodes.jsonl`、实时 `summary.json`；可选 `visualizations/`、`step_logs/` | 每回合覆盖率、累计奖励、路径长度、85%/95% 首达步、碰撞和结束原因 |
-| 采集 `collect_*` | 批次配置与 metadata、`episodes.jsonl`、`summary.json`、`episodes/*/step_*.npz`、`maps/*/GT.npz` | 尝试数、达标回合数、样本数和筛选计数 |
-| 预训练 | `metrics.jsonl`、`data_manifest.json`、`last.pt`、周期断点、`actor.pt`、`best_actor.pt` | 来源/划分、训练与验证损失、可恢复状态 |
-| RL 训练 | 解析配置、版本、GPU 分配；Tune checkpoint、`params.json`、`result.json`、`progress.csv` 与 TensorBoard 日志 | 训练/评估覆盖率与奖励；当前启动入口只支持新实验 |
-
-评测默认不保留逐步控制日志，需要事后排查时设 `evaluation.save_step_logs: true`。仿真逐步日志里的目标属于**刚执行的控制**，`policy.observation_step` 指明该决策使用哪个观测，避免将当前帧与下一次决策混淆。
-
-**覆盖率的定义是归一化后原地图 free 采样点的已观测比例。** 它不是渲染图中空闲格子的比例，也不等于严格的物理面积覆盖率。不同地图采样密度不同，跨场景结果需结合地图与参数解释。
-
-## 开发时从哪里看
-
-```text
-platform_next/
-├── configs/                 # collection / pretrain / rl / evaluation
-├── scripts/                 # 采集、评测、单机/多机训练入口
-├── src/maexp/
-│   ├── __main__.py          # 统一 CLI 与运行模式分发
-│   ├── core/                # 配置、观测、调试快照等公共契约
-│   ├── envs/                # 地图与探索环境
-│   ├── agents/              # 车辆、传感器、CUDA 感知内核
-│   ├── policies/            # 传统/学习策略与内部预处理
-│   ├── global_planners/     # 可选 A*
-│   ├── local_planners/      # DWA
-│   ├── data/                # 采集格式、快照、预训练数据适配
-│   ├── models/              # 共享 ViT actor、TaskExp 模型与权重加载
-│   ├── pretrain/            # 索引、预训练循环与 DDP 启动脚本
-│   ├── rl/                  # MARLlib 环境/模型/backend 与启动脚本
-│   ├── runners/             # 单次仿真、评测、并行采集
-│   └── visualization/       # 探索、样本与预训练可视化
-├── tests/                   # 环境、规划、数据与训练相关测试
-├── docs/
-│   ├── experiment-reference.md  # 详细操作与历史参数
-│   ├── platform.md          # 设计讨论、迁移验证与历史实验记录
-│   └── plans/               # 历史实施记录
-└── pyproject.toml           # 独立 Python 包与依赖
-```
-
-增加探索策略时，从 `PolicyDecision`、[策略工厂](src/maexp/policies/factory.py) 和配置校验开始，复用既有观测与 planner 接口；改变模型输入时从 `policies/preprocessors/` 开始。环境统计、可视化与策略内部表示各有归属，新增策略不必修改车辆运动或另写一套评测循环。
-
-基础配置与环境测试可运行：
-
-```bash
-.venv/bin/python -m unittest discover -s tests -p 'test_config.py'
-.venv/bin/python -m unittest discover -s tests -p 'test_simulation.py'
-```
-
-学习、CUDA 和 MARLlib 测试需要相应依赖与设备；RL 专项命令见操作参考。
-
-## 当前边界与进一步阅读
-
-DWA 是有限观测、有限预测下的局部控制器，A* 是二维栅格路径规划器；组合后仍可能碰撞或局部停滞。车辆允许倒车，当前 DWA 没有单独的倒车惩罚。新平台复用原算法思路与部分数值约定，但包含时序、前沿分配和轨迹安全检查等修正，**不承诺与原 MAexp 逐步结果完全一致**。
-
-- [实验操作与参数参考](docs/experiment-reference.md)：保留详细采集格式、快照/索引命令、具体训练参数与恢复方法；其中本机路径和历史批次需按环境替换。
-- [TaskExp 预训练说明](src/maexp/pretrain/README.md)：数据契约、模型/损失、分布式训练、权重导出及可视化。
-- [设计与验证记录](docs/platform.md)：模块拆分依据、旧平台迁移边界、历史实验与问题排查；历史状态以当前代码和配置为准。
+项目自有代码使用 [MIT License](LICENSE)；第三方代码的许可与归属保留在 [LICENSES/](LICENSES/)。
