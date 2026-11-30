@@ -14,9 +14,16 @@ from maexp.runners.simulation import run_simulation
 def main():
     parser = argparse.ArgumentParser(description="MAexp modular simulation")
     parser.add_argument("--config", required=True, help="Experiment YAML; relative paths resolve from this file")
+    parser.add_argument("--check", action="store_true", help="Validate and print resolved configuration without running")
+    parser.add_argument("--require-block", choices=("collection", "evaluation", "pretrain"), help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
         config = load_config(args.config)
+        if args.require_block and args.require_block not in config:
+            raise ConfigError("This launcher requires a '{}' configuration".format(args.require_block))
+        if args.check:
+            print(json.dumps(dict(config), indent=2))
+            return
         if config['experiment']['mode'] == 'train':
             from maexp.rl.marllib_runner import run_marllib
             run_marllib(config)

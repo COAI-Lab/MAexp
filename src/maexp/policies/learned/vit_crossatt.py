@@ -45,7 +45,7 @@ class ViTCrossAttPolicy:
             raise ValueError('Navigation feedback requires one goal and status per agent')
         rejected = []
         for index, status in enumerate(statuses):
-            if (status not in ('no_path', 'goal_blocked', 'goal_outside_map') or
+            if (status not in ('no_path', 'goal_blocked', 'goal_outside_map', 'no_progress') or
                     not self.valid[index] or not decision.valid[index] or
                     not np.array_equal(self.goals[index], decision.values[index])):
                 continue

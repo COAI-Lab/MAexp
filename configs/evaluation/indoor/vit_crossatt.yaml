@@ -1,14 +1,13 @@
-# indoor / vit_crossatt: one reusable config; change checkpoint or evaluation window here.
-# Retained single-map comparison; all policies in this scene share environment/navigation settings.
 schema_version: 1
 experiment:
-  mode: simulate
+  mode: evaluate
   name: indoor_vit_crossatt
   seed: 4
   output_dir: ../../../runs/evaluation/indoor/vit_crossatt
 environment:
   scene: indoor
-  map_root: ../../../../map
+  map_split: unseen
+  map_root: ../../../map
   map_name: Hometown
   map_resolution: 0.1
   dt: 0.1
@@ -44,8 +43,8 @@ agents:
 policy:
   name: vit_crossatt
   model:
-    checkpoint: ../../../checkpoints/checkpoint_random
-    device: cpu
+    checkpoint: ../../../runs/ViTCrossAtt_1.716M_MAexp_RLTrain_v1.0_20261116_r001_20261124T015422372563Z/vda2c_vit_crossatt_mixed/VDA2CTrainer_maexp_next_mixed_21703_00000_0_2026-11-24_09-55-32/checkpoint_010200/checkpoint-10200
+    device: cuda
   preprocessor:
     name: vit_crossatt
     origin:
@@ -65,17 +64,18 @@ local_planner:
   params:
     acceleration_samples: 3
     steering_samples: 25
-    prediction_steps: 10
-    obstacle_weight: 3.0
+    prediction_steps: 3
+    obstacle_weight: 10.0
+    multi_para: 4.0
 runtime:
-  simulation_device: cpu
+  simulation_device: cuda
 visualization:
   enabled: false
   backend: matplotlib
   view: global
   save_on_reset: false
-  save_every_n_steps: 1
-  show_ground_truth: false
+  save_every_n_steps: 10
+  show_ground_truth: true
   show_trajectories: true
   show_goals: true
   width: 8.0
@@ -84,7 +84,85 @@ visualization:
   video:
     enabled: false
     fps: 10.0
-    ffmpeg: ffmpeg
+    ffmpeg: /root/miniconda3/bin/ffmpeg
     open_on_finish: never
 global_planner:
   name: none
+evaluation:
+  testset: ../../../testset/indoor_unseen.npz
+  map_names:
+  - Adrian
+  - Albertville
+  - Anaheim
+  - Andover
+  - Angiola
+  - Annawan
+  - Applewold
+  - Arkansaw
+  - Avonia
+  - Azusa
+  - Ballou
+  - Beach
+  - Bolton
+  - Bowlus
+  - Brevort
+  - Capistrano
+  - Colebrook
+  - Convoy
+  - Cooperstown
+  - Crandon
+  - Delton
+  - Dryville
+  - Dunmor
+  - Eagerville
+  - Goffs
+  - Hainesburg
+  - Hambleton
+  - Haxtun
+  - Hillsdale
+  - Hometown
+  - Hominy
+  - Kerrtown
+  - Maryhill
+  - Mesic
+  - Micanopy
+  - Mifflintown
+  - Mobridge
+  - Monson
+  - Mosinee
+  - Nemacolin
+  - Nicut
+  - Nimmons
+  - Nuevo
+  - Oyens
+  - Parole
+  - Pettigrew
+  - Placida
+  - Pleasant
+  - Quantico
+  - Rancocas
+  - Reyno
+  - Roane
+  - Roeville
+  - Rosser
+  - Roxboro
+  - Sanctuary
+  - Sasakwa
+  - Sawpit
+  - Seward
+  - Shelbiana
+  - Silas
+  - Sodaville
+  - Soldier
+  - Spencerville
+  - Spotswood
+  - Springhill
+  - Stanleyville
+  - Stilwell
+  - Stokes
+  - Sumas
+  - Superior
+  - Woonsocket
+  start_index: 0
+  max_episodes: null
+  save_step_logs: false

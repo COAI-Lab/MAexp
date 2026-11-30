@@ -112,7 +112,10 @@ def checkpoint_profile(path):
         scene = env_args['config'].get('environment_config', {}).get('environment', {}).get('scene')
         if not isinstance(scene, str) or not scene:
             raise ValueError('Native checkpoint requires its training scene')
-        metadata.update(training_scene=scene, training_scenes=[scene], region_threshold=threshold,
+        scenes=custom.get('training_scenes',[scene])
+        if not isinstance(scenes,list) or not scenes or any(not isinstance(x,str) or not x for x in scenes):
+            raise ValueError('Native checkpoint requires valid training_scenes')
+        metadata.update(training_scene=scenes[0] if len(scenes)==1 else 'mixed', training_scenes=scenes, region_threshold=threshold,
                         input_contract=dict(fit_map=fit_map, model_shape=[125, 125],
                                             image_shape=[3, 128, 128], history='individual',
                                             crop_reference='rear_axle'))

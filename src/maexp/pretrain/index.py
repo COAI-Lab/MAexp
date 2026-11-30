@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import tempfile
 import time
 
 from maexp.data.taskexp import CollectionDataset, digest
@@ -135,13 +136,36 @@ def decode(payload,key):
 
 
 def atomic_json(path,value):
-    temporary=path.with_name(path.name+'.tmp')
+    descriptor,name=tempfile.mkstemp(dir=path.parent,prefix=path.name+'.',suffix='.tmp')
+    temporary=Path(name)
     try:
-        with temporary.open('w',buffering=1024*1024) as stream:
+        with os.fdopen(descriptor,'w',buffering=1024*1024) as stream:
             json.dump(value,stream,separators=(',',':'),allow_nan=False)
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def load_prepared_dataset(config,session):
+    """Read rank zero's validated index without acquiring a lock or rebuilding."""
+    started=time.monotonic();key=index_key(config);path=index_path(config)
+    receipt=json.loads(path.with_suffix('.validated.json').read_text())
+    # Keep one descriptor so a concurrent atomic replacement cannot swap the
+    # file between checking its stamp/checksum and decoding its records.
+    with path.open('rb') as stream:
+        stat=os.fstat(stream.fileno())
+        if not (session and receipt.get('session')==session and receipt.get('key')==key
+                and receipt.get('stamp')==[stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns]):
+            raise ValueError('Data index was not validated for this launch or changed after preparation')
+        checksum=hashlib.sha256()
+        for chunk in iter(lambda:stream.read(1024*1024),b''):checksum.update(chunk)
+        if receipt.get('sha256')!=checksum.hexdigest():
+            raise ValueError('Data index checksum mismatch')
+        stream.seek(0)
+        dataset=decode(json.load(stream),key)
+    progress(dict(event='index_ready',path=str(path),samples=len(dataset),fingerprint=dataset.fingerprint,
+                  seconds=round(time.monotonic()-started,2)))
+    return dataset,path
 
 
 def prepare_dataset(config,session=None):
@@ -193,7 +217,8 @@ def main():
     args=parser.parse_args()
     config=load_config(args.config)
     output=Path(config['experiment']['output_dir'])
-    if output.exists() and any(output.iterdir()) and not config['pretrain']['resume']:
+    if (not config['experiment'].get('unique_run') and output.exists()
+            and any(output.iterdir()) and not config['pretrain']['resume']):
         raise ValueError('Training output is not empty; select a new output_dir or resume')
     prepare_dataset(config,session=os.environ.get('MAEXP_INDEX_SESSION'))
 

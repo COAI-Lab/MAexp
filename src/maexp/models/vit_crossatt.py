@@ -33,7 +33,14 @@ class Attention(nn.Module):
         batch, length, dim = x.shape
         qkv = self.qkv(x).reshape(batch, length, 3, self.num_heads, dim // self.num_heads).permute(2, 0, 3, 1, 4)
         q, k, v = qkv[0], qkv[1], qkv[2]
-        attn = ((q @ k.transpose(-2, -1)) * self.scale).softmax(dim=-1)
+        # Even scaled QK logits can exceed FP16 range. Keep logits and
+        # softmax in FP32, casting probabilities back for the value product.
+        if q.dtype in (torch.float16, torch.bfloat16):
+            with torch.cuda.amp.autocast(enabled=False):
+                scores = (q.float() @ k.float().transpose(-2, -1)) * self.scale
+                attn = scores.softmax(dim=-1).to(v.dtype)
+        else:
+            attn = ((q @ k.transpose(-2, -1)) * self.scale).softmax(dim=-1)
         x = (attn @ v).transpose(1, 2).reshape(batch, length, dim)
         return self.proj(x)
 
@@ -64,14 +71,21 @@ class CrossAttention(nn.Module):
         q = self.q(x)
         q, k, v = [item.reshape(batch, -1, self.num_heads, dim // self.num_heads).permute(0, 2, 1, 3)
                    for item in (q, k, v)]
-        scores = (q @ k.transpose(-2, -1)) * self.scale
         # A fully disconnected agent skips the cross-agent residual. A safe
         # softmax avoids NaN for that row without admitting any neighbor data.
         available = mask.any(dim=1)
         safe = mask.clone()
         safe[~available, 0] = True
-        scores = scores.masked_fill(~safe[:, None, None, :], float('-inf'))
-        x = (scores.softmax(dim=-1) @ v).transpose(1, 2).reshape(batch, length, dim)
+        if q.dtype in (torch.float16, torch.bfloat16):
+            with torch.cuda.amp.autocast(enabled=False):
+                scores = (q.float() @ k.float().transpose(-2, -1)) * self.scale
+                scores = scores.masked_fill(~safe[:, None, None, :], float('-inf'))
+                attn = scores.softmax(dim=-1).to(v.dtype)
+        else:
+            scores = (q @ k.transpose(-2, -1)) * self.scale
+            scores = scores.masked_fill(~safe[:, None, None, :], float('-inf'))
+            attn = scores.softmax(dim=-1)
+        x = (attn @ v).transpose(1, 2).reshape(batch, length, dim)
         return self.proj(x) * available[:, None, None].to(x.dtype)
 
 

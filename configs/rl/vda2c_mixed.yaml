@@ -1,0 +1,465 @@
+# Self-contained RL preset: 16 GPUs (2 nodes x 8; 8 learner + 8 sampler GPUs).
+environment_config:
+- config:
+    schema_version: 1
+    experiment:
+      mode: simulate
+      name: maze_env
+      seed: 4
+      output_dir: ../../runs/maze_env
+    environment:
+      scene: maze
+      map_split: seen
+      map_root: ../../map
+      map_name: map0
+      map_resolution: 1.0
+      dt: 0.1
+      max_steps: 600
+      collision_threshold: 0.75
+      use_all_points_collision: false
+      communication_range: 8000.0
+      termination_coverage: 0.95
+      reward:
+        new_area_weight: 0.3
+        overlap_weight: 0.01
+        time_weight: 1.0
+        normalization_area: 60.0
+        completion_bonus: 100.0
+        failure_penalty: 200.0
+    agents:
+      count: 3
+      model: vehicle
+      initial_states: null
+      length: 1.5
+      width: 1.0
+      wheelbase: 1.0
+      geometry_resolution: 5
+      max_speed: 8.0
+      max_acceleration: 2.0
+      max_steering_angle: 1.0471975511965976
+      lidar_range: 10.0
+      occlusion_cosine: 0.989
+      sensor:
+        name: raycast_2d
+        num_beams: 360
+        free_space: map_points
+    policy:
+      name: voronoi
+      preprocessor:
+        name: pointcloud_grid
+        origin:
+        - 0.0
+        - 0.0
+        shape:
+        - 125
+        - 125
+        resolution: 1.0
+        sharing: connected
+      params:
+        async_replan: false
+        replan_interval: 15
+        reached_radius: 1.5
+        clear_radius: 3.0
+        cluster_radius: 15.0
+        utility_radius: 10.0
+        random_goal: true
+        min_cluster_size: 5
+    local_planner:
+      name: dwa
+      params:
+        acceleration_samples: 3
+        steering_samples: 25
+        prediction_steps: 3
+        multi_para: 4.0
+        obstacle_weight: 100.0
+    runtime:
+      simulation_device: cuda
+    visualization:
+      enabled: false
+      backend: matplotlib
+      view: global
+      save_on_reset: false
+      save_every_n_steps: 1
+      show_ground_truth: false
+      show_trajectories: true
+      show_goals: true
+      width: 9.0
+      height: 8.0
+      dpi: 120
+      video:
+        enabled: false
+        fps: 10.0
+        ffmpeg: ffmpeg
+        open_on_finish: never
+    global_planner:
+      name: none
+  evaluation_map_split: unseen
+  weight: 1.0
+  map_names: all
+  evaluation_map_names:
+  - map70
+  - map71
+  - map72
+  - map73
+  - map74
+  - map75
+  - map76
+  - map77
+  - map78
+  - map79
+- config:
+    schema_version: 1
+    experiment:
+      name: random_env
+      seed: 4
+      output_dir: ../../runs/random_env
+      mode: simulate
+    environment:
+      scene: random
+      map_split: seen
+      map_root: ../../map
+      map_name: map0
+      map_resolution: 1.0
+      dt: 0.1
+      max_steps: 900
+      collision_threshold: 0.75
+      use_all_points_collision: false
+      communication_range: 8000.0
+      termination_coverage: 0.95
+      reward:
+        new_area_weight: 0.3
+        overlap_weight: 0.01
+        time_weight: 1.0
+        normalization_area: 60.0
+        completion_bonus: 100.0
+        failure_penalty: 200.0
+    agents:
+      count: 3
+      model: vehicle
+      initial_states: null
+      length: 1.5
+      width: 1.0
+      wheelbase: 1.0
+      geometry_resolution: 5
+      max_speed: 8.0
+      max_acceleration: 2.0
+      max_steering_angle: 1.0471975511965976
+      lidar_range: 12.0
+      occlusion_cosine: 0.989
+      sensor:
+        name: raycast_2d
+        num_beams: 360
+        free_space: map_points
+    policy:
+      name: voronoi
+      preprocessor:
+        name: pointcloud_grid
+        origin:
+        - 0.0
+        - 0.0
+        shape:
+        - 125
+        - 125
+        resolution: 1.0
+        sharing: connected
+      params:
+        async_replan: false
+        replan_interval: 15
+        reached_radius: 1.5
+        clear_radius: 3.0
+        cluster_radius: 3.0
+        utility_radius: 10.0
+        random_goal: true
+        min_cluster_size: 5
+    local_planner:
+      name: dwa
+      params:
+        acceleration_samples: 3
+        steering_samples: 25
+        prediction_steps: 3
+        multi_para: 3.0
+        obstacle_weight: 100.0
+    global_planner:
+      name: none
+    runtime:
+      simulation_device: cuda
+    visualization:
+      enabled: false
+      backend: matplotlib
+      view: global
+      save_on_reset: false
+      save_every_n_steps: 1
+      show_ground_truth: false
+      show_trajectories: true
+      show_goals: true
+      width: 9.0
+      height: 8.0
+      dpi: 120
+      video:
+        enabled: false
+        fps: 10.0
+        ffmpeg: ffmpeg
+        open_on_finish: never
+  evaluation_map_split: unseen
+  weight: 1.0
+  map_names: all
+  evaluation_map_names:
+  - map71
+  - map72
+  - map73
+  - map74
+  - map75
+  - map76
+  - map77
+  - map78
+  - map79
+  - map80
+- config:
+    schema_version: 1
+    experiment:
+      name: room_env
+      seed: 4
+      output_dir: ../../runs/room_env
+      mode: simulate
+    environment:
+      scene: room
+      map_root: ../../map
+      map_name: map0
+      map_resolution: 1.0
+      dt: 0.1
+      max_steps: 900
+      collision_threshold: 0.75
+      use_all_points_collision: false
+      communication_range: 8000.0
+      termination_coverage: 0.95
+      reward:
+        new_area_weight: 0.3
+        overlap_weight: 0.01
+        time_weight: 1.0
+        normalization_area: 60.0
+        completion_bonus: 100.0
+        failure_penalty: 200.0
+      map_split: seen
+    agents:
+      count: 3
+      model: vehicle
+      initial_states: null
+      length: 1.5
+      width: 1.0
+      wheelbase: 1.0
+      geometry_resolution: 5
+      max_speed: 6.0
+      max_acceleration: 2.0
+      max_steering_angle: 1.0471975511965976
+      lidar_range: 12.0
+      occlusion_cosine: 0.989
+      sensor:
+        name: raycast_2d
+        num_beams: 360
+        free_space: map_points
+    policy:
+      name: voronoi
+      preprocessor:
+        name: pointcloud_grid
+        origin:
+        - 0.0
+        - 0.0
+        shape:
+        - 298
+        - 197
+        resolution: 1.0
+        sharing: connected
+      params:
+        async_replan: false
+        replan_interval: 15
+        reached_radius: 1.5
+        clear_radius: 3.0
+        cluster_radius: 3.0
+        utility_radius: 10.0
+        random_goal: true
+        min_cluster_size: 5
+    local_planner:
+      name: dwa
+      params:
+        acceleration_samples: 3
+        steering_samples: 25
+        prediction_steps: 3
+        multi_para: 3.0
+        obstacle_weight: 100.0
+    global_planner:
+      name: none
+    runtime:
+      simulation_device: cuda
+    visualization:
+      enabled: false
+      backend: matplotlib
+      view: global
+      save_on_reset: true
+      save_every_n_steps: 10
+      show_ground_truth: false
+      show_trajectories: true
+      show_goals: true
+      width: 9.0
+      height: 8.0
+      dpi: 120
+      video:
+        enabled: false
+        fps: 10.0
+        ffmpeg: /root/miniconda3/bin/ffmpeg
+        open_on_finish: never
+  weight: 1.0
+  map_names: all
+  evaluation_map_names:
+  - map1500
+  - map1501
+  - map1502
+  - map1503
+  - map1504
+  - map1505
+  - map1506
+  - map1507
+  - map1508
+  - map1509
+  evaluation_map_split: unseen
+- config:
+    schema_version: 1
+    experiment:
+      name: dungeon_env
+      seed: 4
+      output_dir: ../../runs/dungeon_env
+      mode: simulate
+    environment:
+      scene: dungeon
+      map_root: ../../map
+      map_name: map1
+      map_resolution: 0.5
+      dt: 0.1
+      max_steps: 900
+      collision_threshold: 0.75
+      use_all_points_collision: false
+      communication_range: 8000.0
+      termination_coverage: 0.95
+      reward:
+        new_area_weight: 0.3
+        overlap_weight: 0.01
+        time_weight: 1.0
+        normalization_area: 60.0
+        completion_bonus: 100.0
+        failure_penalty: 200.0
+      map_split: seen
+    agents:
+      count: 3
+      model: vehicle
+      initial_states: null
+      length: 1.5
+      width: 1.0
+      wheelbase: 1.0
+      geometry_resolution: 5
+      max_speed: 6.0
+      max_acceleration: 2.0
+      max_steering_angle: 1.0471975511965976
+      lidar_range: 12.0
+      occlusion_cosine: 0.989
+      sensor:
+        name: raycast_2d
+        num_beams: 360
+        free_space: map_points
+    policy:
+      name: voronoi
+      preprocessor:
+        name: pointcloud_grid
+        origin:
+        - 0.0
+        - 0.0
+        shape:
+        - 290
+        - 202
+        resolution: 0.5
+        sharing: connected
+      params:
+        async_replan: false
+        replan_interval: 15
+        reached_radius: 1.5
+        clear_radius: 3.0
+        cluster_radius: 3.0
+        utility_radius: 10.0
+        random_goal: true
+        min_cluster_size: 5
+    local_planner:
+      name: dwa
+      params:
+        acceleration_samples: 3
+        steering_samples: 25
+        prediction_steps: 3
+        multi_para: 3.0
+        obstacle_weight: 100.0
+    global_planner:
+      name: none
+    runtime:
+      simulation_device: cuda
+    visualization:
+      enabled: false
+      backend: matplotlib
+      view: global
+      save_on_reset: true
+      save_every_n_steps: 10
+      show_ground_truth: false
+      show_trajectories: true
+      show_goals: true
+      width: 9.0
+      height: 8.0
+      dpi: 120
+      video:
+        enabled: false
+        fps: 10.0
+        ffmpeg: /root/miniconda3/bin/ffmpeg
+        open_on_finish: never
+  weight: 1.0
+  map_names: all
+  evaluation_map_names:
+  - map4209
+  - map5053
+  - map1155
+  - map7180
+  - map3746
+  - map5966
+  - map1122
+  - map4619
+  - map2728
+  - map3448
+  evaluation_map_split: unseen
+experiment:
+  mode: train
+  name: vda2c_mixed_16gpu_8learner_8sampler
+  output_dir: ../../runs/vda2c_mixed_16gpu_8learner_8sampler
+  seed: 4
+rl:
+  algorithm: vda2c
+  backend: marllib
+  batch_episode: 8
+  checkpoint_interval: 300
+  entropy_coeff: 0.001
+  evaluation_episodes: 10
+  evaluation_interval: 50
+  fit_map: true
+  gae_lambda: 1.0
+  gamma: 0.99
+  global_steps: 60
+  grad_clip: 40.0
+  init_checkpoint: ../../runs/taskexp_all_data_76686_16gpu_fp32_resume_20261114/best_actor.pt
+  local_steps: 15
+  lr: 0.0001
+  max_iterations: 9999999
+  mixer_embedding: 256
+  num_cpus_per_worker: 1
+  num_envs_per_worker: 1
+  num_gpus: 8
+  num_gpus_per_worker: 1.0
+  num_workers: 8
+  region_threshold: 125.0
+  resume: null
+  rollout_fragment_length: 20
+  simulation_device: cuda
+  total_env_steps: 10000000
+  vf_loss_coeff: 1.0
+schema_version: 1

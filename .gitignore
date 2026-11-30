@@ -8,6 +8,12 @@ __pycache__/
 .ruff_cache/
 build/
 dist/
+docs/
+map/
+runs/
+tests/
+testset/*.py
+testset/*.json
 
 # Experiment outputs, datasets and model weights stay outside Git
 runs/

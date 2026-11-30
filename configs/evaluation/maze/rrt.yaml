@@ -9,7 +9,8 @@ experiment:
   output_dir: ../../../runs/evaluation/maze/rrt
 environment:
   scene: maze
-  map_root: ../../../../map
+  map_split: unseen
+  map_root: ../../../map
   map_name: map70
   map_resolution: 1.0
   dt: 0.1
@@ -97,7 +98,7 @@ visualization:
 global_planner:
   name: none
 evaluation:
-  testset: ../../../../testset/Final_testdata_mazes_test.pt
+  testset: ../../../testset/maze_unseen.npz
   map_names:
   - map70
   - map71

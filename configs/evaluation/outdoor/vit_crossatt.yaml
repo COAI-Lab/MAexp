@@ -1,5 +1,3 @@
-# outdoor / vit_crossatt: one reusable config; change checkpoint or evaluation window here.
-# Retained single-map comparison; all policies in this scene share environment/navigation settings.
 agents:
   count: 3
   geometry_resolution: 5
@@ -23,7 +21,7 @@ environment:
   dt: 0.1
   map_name: Boston_2_map
   map_resolution: 1.5
-  map_root: ../../../../map
+  map_root: ../../../map
   max_steps: 5000
   reward:
     completion_bonus: 100.0
@@ -33,10 +31,11 @@ environment:
     overlap_weight: 0.01
     time_weight: 1.0
   scene: outdoor
+  map_split: unseen
   termination_coverage: 1.0
   use_all_points_collision: false
 experiment:
-  mode: simulate
+  mode: evaluate
   name: outdoor_vit_crossatt
   output_dir: ../../../runs/evaluation/outdoor/vit_crossatt
   seed: 4
@@ -44,21 +43,27 @@ global_planner:
   name: astar
   params:
     allow_unknown: true
-    lookahead_distance: 5.0
+    lookahead_distance: 15.0
     obstacle_inflation_radius: 2.3
     replan_interval: 20
+    no_progress_steps: 100
+    progress_min_distance: 2.0
+    allow_start_escape: true
 local_planner:
   name: dwa
   params:
     acceleration_samples: 3
-    obstacle_weight: 3.0
-    prediction_steps: 10
+    obstacle_weight: 100.0
+    prediction_steps: 3
     steering_samples: 25
+    multi_para: 3.5
+    recovery_speed: 1.0
+    recovery_distance: 15.0
 policy:
   name: vit_crossatt
   model:
-    checkpoint: ../../../checkpoints/checkpoint_random
-    device: cpu
+    checkpoint: ../../../runs/ViTCrossAtt_1.716M_MAexp_RLTrain_v1.0_20261116_r001_20261124T015422372563Z/vda2c_vit_crossatt_mixed/VDA2CTrainer_maexp_next_mixed_21703_00000_0_2026-11-24_09-55-32/checkpoint_010200/checkpoint-10200
+    device: cuda
   preprocessor:
     name: vit_crossatt
     origin:
@@ -71,25 +76,65 @@ policy:
     sharing: none
     fit_map: true
   params:
-    replan_interval: 20
+    replan_interval: 150
     reached_radius: 1.5
 runtime:
-  simulation_device: cpu
+  simulation_device: cuda
 schema_version: 1
 visualization:
   backend: matplotlib
   dpi: 100
   enabled: false
   height: 7.0
-  save_every_n_steps: 1
+  save_every_n_steps: 50
   save_on_reset: false
   show_goals: true
-  show_ground_truth: false
+  show_ground_truth: true
   show_trajectories: true
   video:
     enabled: false
-    ffmpeg: ffmpeg
+    ffmpeg: /root/miniconda3/bin/ffmpeg
     fps: 10.0
     open_on_finish: never
   view: global
   width: 8.0
+evaluation:
+  testset: ../../../testset/outdoor_unseen.npz
+  map_names:
+  - Austin_0_map
+  - Austin_1_map
+  - Austin_2_map
+  - Austin_3_map
+  - Boston_0_map
+  - Boston_1_map
+  - Boston_2_map
+  - Boston_3_map
+  - FortWorth_0_map
+  - FortWorth_1_map
+  - FortWorth_2_map
+  - FortWorth_3_map
+  - Indianapolis_0_map
+  - Indianapolis_1_map
+  - Indianapolis_2_map
+  - Indianapolis_3_map
+  - OCCC_points_0_map
+  - OCCC_points_1_map
+  - OCCC_points_2_map
+  - OCCC_points_3_map
+  - RA_points_0_map
+  - RA_points_1_map
+  - RA_points_2_map
+  - RA_points_3_map
+  - RA_points_map
+  - USC_points_0_map
+  - USC_points_1_map
+  - USC_points_2_map
+  - USC_points_3_map
+  - WMSC_points_0_map
+  - WMSC_points_1_map
+  - WMSC_points_2_map
+  - WMSC_points_3_map
+  - WMSC_points_map
+  start_index: 0
+  max_episodes: null
+  save_step_logs: false

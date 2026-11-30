@@ -6,7 +6,8 @@ DEFAULTS=dict(device='cuda',epochs=20,batch_size=8,accumulation_steps=1,workers=
               decoder_depth=8,region_threshold=100.,amp=True,learning_rate=None,
               base_learning_rate=.0004,min_learning_rate=0.,warmup_epochs=2.,weight_decay=.05,
               loss_weights=dict(region=1.,state=1.,map=1.,point=0.),init_checkpoint=None,resume=None,
-              save_every_n_epochs=10,index_cache=None,index_workers=8,distributed_timeout_seconds=1800)
+              save_every_n_epochs=10,index_cache=None,index_workers=8,distributed_timeout_seconds=1800,
+              diagnostics=dict(enabled=False,log_every_n_steps=50))
 
 
 def resolve_pretrain_config(supplied,source):
@@ -16,6 +17,18 @@ def resolve_pretrain_config(supplied,source):
     experiment=dict(mode='pretrain',seed=4,**{k:v for k,v in supplied['experiment'].items() if k not in ('mode','seed')})
     experiment['seed']=supplied['experiment'].get('seed',4)
     if 'output_dir' not in experiment: raise ValueError('experiment.output_dir is required')
+    if type(experiment.get('unique_run', False)) is not bool:
+        raise ValueError('experiment.unique_run must be boolean')
+    if experiment.get('unique_run'):
+        name = experiment.get('name', Path(experiment['output_dir']).name)
+        if (not isinstance(name, str) or not name or name in ('.', '..')
+                or '/' in name or '\\' in name or '\0' in name):
+            raise ValueError('experiment.name must be a safe directory name for unique runs')
+        raw_options = supplied.get('pretrain')
+        resuming = isinstance(raw_options, dict) and bool(raw_options.get('resume'))
+        limit = 255 if resuming else 200  # Leave room for topology, timestamp and UUID.
+        if len(name.encode('utf-8')) > limit:
+            raise ValueError('experiment.name exceeds {} UTF-8 bytes'.format(limit))
     data=dict(fit_map=True,validation_fraction=.2)
     data.update(supplied.get('data',{}))
     if set(data)-{'roots','fit_map','validation_fraction'}: raise ValueError('Unknown data settings')
@@ -29,6 +42,14 @@ def resolve_pretrain_config(supplied,source):
     if set(raw)-set(options): raise ValueError('Unknown pretrain options: '+str(set(raw)-set(options)))
     options.update(raw)
     options['loss_weights']=dict(DEFAULTS['loss_weights'],**raw.get('loss_weights',{}))
+    diagnostics=raw.get('diagnostics',{})
+    if not isinstance(diagnostics,dict) or set(diagnostics)-set(DEFAULTS['diagnostics']):
+        raise ValueError('Invalid pretrain.diagnostics settings')
+    options['diagnostics']=dict(DEFAULTS['diagnostics'],**diagnostics)
+    if type(options['diagnostics']['enabled']) is not bool:
+        raise ValueError('pretrain.diagnostics.enabled must be boolean')
+    if type(options['diagnostics']['log_every_n_steps']) is not int or options['diagnostics']['log_every_n_steps']<0:
+        raise ValueError('pretrain.diagnostics.log_every_n_steps must be a nonnegative integer')
     if set(options['loss_weights'])!=set(DEFAULTS['loss_weights']): raise ValueError('Unknown loss weight')
     for key in ('epochs','batch_size','accumulation_steps','decoder_depth','workers'):
         if type(options[key]) is not int or options[key]<(0 if key=='workers' else 1): raise ValueError('Invalid pretrain.'+key)

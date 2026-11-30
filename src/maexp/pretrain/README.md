@@ -3,29 +3,77 @@
 统一入口：`python -m maexp --config CONFIG.yaml`，YAML 使用 `experiment.mode: pretrain`。
 数据采集仍走原 batch runner；训练是独立优化循环，直接复用现有 ViT actor 和在线输入转换，不依赖 Ray、MARLlib、timm 或 TaskExp 运行环境。
 
-## 8 卡启动
+启动说明：[单节点](launch_single_node.md)、[多节点](launch_multi_node.md)。推荐入口位于仓库 `scripts/`；`scripts/` 仅保留两个独立预训练启动脚本；旧 `launch_8gpu.sh` 按 NNODES 转发，默认双节点行为保持不变。
+
+单节点和多节点共用一份 `configs/pretrain/taskexp.yaml`，默认分别为 1×8 GPU / 2×8 GPU。每卡 batch=512、累积=1，有效全局 batch 分别为 4096/8192。正式启动时自动生成包含拓扑与时间戳的独立目录，并保存实际配置；恢复训练使用显式的原运行目录。
+
+## 单节点 8 卡启动
 
 ```bash
-PYTHON=/path/to/pytorch/python bash platform_next/src/maexp/pretrain/launch_8gpu.sh \
-  platform_next/configs/pretrain/pretrain_taskexp_four_sources.yaml
+PYTHON=/path/to/pytorch/python bash platform_next/scripts/pretrain_single.sh \
+  platform_next/configs/pretrain/taskexp.yaml
 ```
 
-脚本默认单机8卡；可用 `CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7` 选卡、`NPROC_PER_NODE` 改进程数。
+单节点入口固定单机，默认8个进程；可用 `CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7` 选卡、`NPROC_PER_NODE` 改进程数。
 从任意目录运行时传入配置绝对路径。CUDA设备不足会在启动前报错。
 每卡 `batch_size` 是联合样本数（每条含3个agent），有效batch = batch_size × accumulation_steps × 卡数。
 示例是8×1×8=64；单卡等效配置为batch_size=8、accumulation_steps=8。
 `learning_rate: null` 时使用 base_learning_rate × 有效batch / 256；显式learning_rate优先。
 默认20轮是首轮功能性预训练实验，不代表已收敛。可在开始前调整epochs、warmup_epochs等参数。
 
-启动脚本先在单进程中构建/验证数据索引，完成后才运行 torchrun。各 rank 通过CPU rendezvous store等待全部数据读取就绪，之后才初始化通信组，不再通过 NCCL 广播完整数据集。预处理等待上限为24小时，独立于训练通信超时；torchrun会在任一进程失败时结束其余进程。日志中的 `index_inventory_progress`、`index_samples`、`index_ready`、`data_preflight_completed` 分别表示文件清单校验、样本指纹计算、单进程索引就绪、所有rank准备完成。
+单节点启动先在单进程中构建/验证数据索引，完成后才运行 torchrun；多节点通过 torchrun 的统一会合启动，各 rank 在CPU rendezvous store中共享一次新的索引验证会话。仅全局 rank 0 扫描、构建和发布索引，其他 rank 等待发布完成后校验会话、文件状态及SHA256并只读加载，不依赖NAS跨节点文件锁；索引和验证记录的写入均使用独立临时文件。全部数据读取就绪后才初始化通信组，不通过 NCCL 广播完整数据集。预处理等待上限为24小时，独立于训练通信超时；torchrun会在任一进程失败时结束其余进程。日志中的 `index_inventory_progress`、`index_samples`、`index_ready`、`data_preflight_completed` 分别表示文件清单校验、样本指纹计算、单进程索引就绪、所有rank准备完成。
 
-索引默认放在训练输出目录的同级 `.pretrain_indexes/`，可通过 `pretrain.index_cache` 指定文件（必须在训练输出目录之外）；`index_workers` 默认8，全量Maze配置为32。索引复用前检查源码版本、配置、源文件清单/大小/修改时间及控制文件内容；缓存自身也校验SHA256。每次启动生成独立验证标识，供同次启动的rank共享验证结果。采集快照及其链接的原始文件在预处理和训练期间应保持不变。数据变化会重建索引，原来的数据指纹及断点一致性规则仍然适用。
+索引默认放在训练输出目录的同级 `.pretrain_indexes/`，可通过 `pretrain.index_cache` 指定文件（必须在训练输出目录之外）；`index_workers` 默认8，当前统一模板也使用8。索引复用前检查源码版本、配置、源文件清单/大小/修改时间及控制文件内容；缓存自身也校验SHA256。每次启动生成独立验证标识，供同次启动的rank共享验证结果。采集快照及其链接的原始文件在预处理和训练期间应保持不变。数据变化会重建索引，原来的数据指纹及断点一致性规则仍然适用。
 
 `distributed_timeout_seconds` 默认1800秒；它不限制通信组创建之前的索引准备时间。这些索引/超时设置不改变训练语义，可在恢复旧断点时调整。单独预构建索引（不会启动训练）可运行：
 
 ```bash
 PYTHONPATH=platform_next/src "$PYTHON" -m maexp.pretrain.index --config CONFIG.yaml
 ```
+
+## 双节点 16 卡：全部 pretrain_data
+
+配置为 `platform_next/configs/pretrain/taskexp.yaml`，包含 Maze、Random3、Dungeon、Room 六批数据的固定快照：76,686 个有效 episode、2,373,446 份 NPZ。中断的 Maze 批次只纳入已发布且含有效样本的回合。快照位于 `platform_next/runs/data_snapshots/all_scenes_76686_20261109/`，通过链接引用原始数据，两节点需以相同路径挂载这些目录。
+
+每卡 batch 512、累积1次、16卡有效 batch 8192；每个训练 rank 使用32个 DataLoader worker。训练轮数仍为原全量 Maze 配置的4000轮，warmup40轮，四项 loss 权重均为1。
+
+两节点均运行以下命令。将 `MASTER_ADDR` 替换为节点0的可达内网地址；节点0设置 `NODE_RANK=0`，节点1设置 `NODE_RANK=1`，两边 `MASTER_ADDR/MASTER_PORT` 一致：
+
+```bash
+set -euo pipefail
+cd /mnt/shaohao_zhu_nas_Bzone/code/MAexp
+export PYTHON=/mnt/data/cpfs/b5big/lerobot_navigation_data/GG-Nav/outputs/uv_env/pretrain_env/.venv/bin/python
+export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MPLCONFIGDIR=/tmp/maexp-mpl
+export NNODES=2 NPROC_PER_NODE=8 NODE_RANK=0  # 第二节点改为1
+export MASTER_ADDR='<节点0内网IP>' MASTER_PORT=29500
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+
+"$PYTHON" -c 'import torch; print("Runtime:", torch.__version__, "CUDA:", torch.version.cuda, "GPUs:", torch.cuda.device_count(), flush=True)'
+exec bash platform_next/scripts/pretrain_multi.sh \
+  platform_next/configs/pretrain/taskexp.yaml
+```
+
+多节点由脚本传入 `--nnodes/--node_rank/--master_addr/--master_port`，不使用 `--standalone`。日志出现 `data_preflight_completed` 后，`pretrain_started` 应显示 `world_size: 16`、`effective_batch: 8192`。索引首次构建和所有 rank 读取完成前尚未进入训练。新输出目录类似 `platform_next/runs/taskexp_2n16g_<UTC时间>_<编号>/`，索引位于共享的 `platform_next/runs/.pretrain_indexes/all_scenes_76686_16gpu.json`。
+
+PAI DLC 的 PyTorch 任务会在启动命令环境注入 `WORLD_SIZE`（节点数）、`RANK`（节点编号）、`MASTER_ADDR` 和 `MASTER_PORT`。对于两个8卡节点，在DLC选择节点数2、每节点8张H100，两个节点使用同一段启动命令：
+
+```bash
+set -eu
+cd /mnt/shaohao_zhu_nas_Bzone/code/MAexp
+export PYTHON=/mnt/data/cpfs/b5big/lerobot_navigation_data/GG-Nav/outputs/uv_env/pretrain_env/.venv/bin/python
+export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MPLCONFIGDIR=/tmp/maexp-mpl
+export NNODES="${WORLD_SIZE:?DLC must provide WORLD_SIZE}"
+export NODE_RANK="${RANK:?DLC must provide RANK}"
+export NPROC_PER_NODE=8 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+test "$NNODES" -eq 2
+: "${MASTER_ADDR:?DLC must provide MASTER_ADDR}"
+: "${MASTER_PORT:?DLC must provide MASTER_PORT}"
+"$PYTHON" -c 'import torch; print("Runtime:", torch.__version__, "CUDA:", torch.version.cuda, "GPUs:", torch.cuda.device_count(), flush=True)'
+exec bash platform_next/scripts/pretrain_multi.sh \
+  platform_next/configs/pretrain/taskexp.yaml
+```
+
+这里不手动覆盖DLC的节点地址或编号。启动命令外层的 `WORLD_SIZE=2` 表示两节点，torchrun 启动后的训练进程环境会使用 `WORLD_SIZE=16`、`RANK=0..15`。变量定义见[PAI DLC内置环境变量](https://help.aliyun.com/en/pai/general-environment-variables)。
 
 ## 多批次、四来源
 
@@ -49,6 +97,28 @@ PYTHONPATH=platform_next/src "$PYTHON" -m maexp.pretrain.index --config CONFIG.y
 - 使用最终探索goal，非A* waypoint。training_mask过滤无效agent，仍保留其邻居上下文。不可选区域的分类标签排除并计数；超过局部125窗口的目标按旧实现裁剪并计数。
 - 原始点云未保存，离线将已保存网格的格心投影到actor栅格；不能恢复原始点云的亚栅格细节。渲染、车辆几何、归一化与在线policy共用实现。
 - 分布式loss按整个累积窗口、全部rank的有效agent数量归一化；不是各卡平均loss再直接平均。
+
+## NaN／Inf 运行时诊断
+
+可在 `pretrain` 下启用以下配置；全量16卡配置已开启。其他旧配置默认关闭，不改变原有训练契约。
+
+```yaml
+diagnostics:
+  enabled: true
+  log_every_n_steps: 50
+```
+
+每个批次检查输入、模型输出、各项loss、未缩放梯度，以及更新后的参数和Adam状态。训练时各rank在进入下一步反向传播前协调异常，诊断写盘完成后才共同退出；写盘失败也会打印错误并进入同一个退出同步点。验证集允许各rank批次数不同，统一在验证结束处协调退出，避免把单rank异常拖成其他rank的NCCL等待。
+
+输出保存在训练目录的 `diagnostics/`：
+
+- `rank_00000.jsonl` 等：每rank的学习率、未缩放梯度范数、AMP scale、各项loss局部sum/count；每50个优化器步及首步记录。epoch指标仍由原训练循环做全局规约。
+- `failure_rank...json`：出错阶段、epoch/step/rank/主机、原始样本路径及地图、张量范围与NaN/Inf数量、loss分项和分母、AMP信息。
+- 同名 `.pt`：诊断用模型、优化器、scaler和PyTorch/CUDA RNG状态，以及最多两条联合样本。输入／输出异常优先保存对应样本；其他阶段可能只保留代表样本，完整当前微批来源清单见JSON。它不是完整累积窗口的逐步回放。
+
+只有AMP梯度溢出时，保留GradScaler原有的跳过更新／降低scale行为，记录 `amp_overflow`、异常梯度名称和统计。输入、前向、loss或参数状态异常则保存证据并结束训练。诊断会增加检查和跨rank同步，排查后可设 `enabled: false`；开启或关闭不影响旧checkpoint的resume契约。
+
+历史DLC任务 `dlc1a3xdsb4nf6zq` 的日志与抽样checkpoint对比见 `runs/nan_investigation_dlc1a3xdsb4nf6zq/`。最后正常epoch为42；24个实际训练样本的FP32／AMP前向均有限，尚未复现原来的数值故障，不能仅凭旧日志认定学习率或AMP为根因。
 
 ## 输出与恢复
 

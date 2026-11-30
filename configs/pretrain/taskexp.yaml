@@ -1,0 +1,47 @@
+# Shared TaskExp training configuration for 1x8 or 2x8 GPUs.
+# Topology is selected by scripts/pretrain_single.sh or pretrain_multi.sh.
+# Each fresh launch gets a unique output directory and a resolved config snapshot.
+schema_version: 1
+experiment:
+  mode: pretrain
+  name: taskexp
+  seed: 4
+  output_dir: ../../runs/taskexp
+  unique_run: true
+data:
+  roots:
+  - ../../runs/data_snapshots/all_scenes_76686_20261109/collect_20261029T155341Z_25476761
+  - ../../runs/data_snapshots/all_scenes_76686_20261109/collect_20261030T155711Z_28e8432d
+  - ../../runs/data_snapshots/all_scenes_76686_20261109/collect_20261101T040131Z_7b9354d4
+  - ../../runs/data_snapshots/all_scenes_76686_20261109/collect_20261108T143101Z_9e2b770b
+  - ../../runs/data_snapshots/all_scenes_76686_20261109/collect_20261108T163938Z_6aec3d4a
+  - ../../runs/data_snapshots/all_scenes_76686_20261109/collect_20261108T164007Z_3eafb290
+  fit_map: true
+  validation_fraction: 0.2
+pretrain:
+  device: cuda
+  epochs: 4000
+  batch_size: 512
+  accumulation_steps: 1
+  workers: 32
+  decoder_depth: 8
+  region_threshold: 100.0
+  amp: true
+  learning_rate: 0.004
+  base_learning_rate: 0.0004
+  min_learning_rate: 0.0
+  warmup_epochs: 40.0
+  weight_decay: 0.05
+  loss_weights:
+    region: 1.0
+    state: 1.0
+    map: 1.0
+    point: 1.0
+  init_checkpoint: null
+  resume: null
+  save_every_n_epochs: 10
+  index_workers: 8
+  diagnostics:
+    enabled: true
+    log_every_n_steps: 50
+  index_cache: ../../runs/.pretrain_indexes/all_scenes_76686_16gpu.json

@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "purpose": "Reference copies only; no dependency files are modified.",
+  "package_versions": {
+    "python": "3.8.20",
+    "ray": "1.8.0",
+    "marllib": "1.0.3",
+    "timm": "0.3.2"
+  },
+  "legacy_application_order": [
+    "before_marllib_patch",
+    "marllib_patch",
+    "after_marllib_patch"
+  ],
+  "files": [
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/ornstein_uhlenbeck_noise.py",
+      "site_packages_target": "marllib/patch/rllib/utils/exploration/ornstein_uhlenbeck_noise.py",
+      "stage": "before_marllib_patch",
+      "path": "legacy_maexp/marllib/patch/rllib/utils/exploration/ornstein_uhlenbeck_noise.py",
+      "sha256": "8b377425642cd92ddd8f269ebfd775e3e4a051bb86dfc6eb716fcf71c53d2e12",
+      "size_bytes": 11389
+    },
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/vit.yaml",
+      "site_packages_target": "marllib/marl/models/configs/vit.yaml",
+      "stage": "after_marllib_patch",
+      "path": "legacy_maexp/marllib/marl/models/configs/vit.yaml",
+      "sha256": "39f9b651c26d18aea8f4b85eab42cd4d6f8ae561871d60fd812c7ee84e9ee74e",
+      "size_bytes": 1163
+    },
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/centralized_critic.py",
+      "site_packages_target": "marllib/marl/algos/utils/centralized_critic.py",
+      "stage": "after_marllib_patch",
+      "path": "legacy_maexp/marllib/marl/algos/utils/centralized_critic.py",
+      "sha256": "dd1a8d9dc16bee93e0e2fb9ff9122e2e636a4ae90b5bb5b1f95729c27234a81e",
+      "size_bytes": 8036
+    },
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/mappo.py",
+      "site_packages_target": "marllib/marl/algos/core/CC/mappo.py",
+      "stage": "after_marllib_patch",
+      "path": "legacy_maexp/marllib/marl/algos/core/CC/mappo.py",
+      "sha256": "2d016671f5c190b242f01b483d0e4be6ec74ae55a8a26e439cb1746fe6dbd901",
+      "size_bytes": 3782
+    },
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/matrpo.py",
+      "site_packages_target": "marllib/marl/algos/core/CC/matrpo.py",
+      "stage": "after_marllib_patch",
+      "path": "legacy_maexp/marllib/marl/algos/core/CC/matrpo.py",
+      "sha256": "85acf8983004e70e21366bf407e05f468aac81360943f8402b26e70b534d4557",
+      "size_bytes": 7305
+    },
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/trust_regions.py",
+      "site_packages_target": "marllib/marl/algos/utils/trust_regions.py",
+      "stage": "after_marllib_patch",
+      "path": "legacy_maexp/marllib/marl/algos/utils/trust_regions.py",
+      "sha256": "d8f6199116c038e12549f731d4538028cb2cb8dfc32c2f8db24d1159c90ca1b4",
+      "size_bytes": 8429
+    },
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/mixing_critic.py",
+      "site_packages_target": "marllib/marl/algos/utils/mixing_critic.py",
+      "stage": "after_marllib_patch",
+      "path": "legacy_maexp/marllib/marl/algos/utils/mixing_critic.py",
+      "sha256": "ba565d3eed74e469bf501aa8a041b185c92d2c1d648dfc81867fb5217ee760ba",
+      "size_bytes": 6870
+    },
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/torch_ops.py",
+      "site_packages_target": "ray/rllib/utils/torch_ops.py",
+      "stage": "after_marllib_patch",
+      "path": "legacy_maexp/ray/rllib/utils/torch_ops.py",
+      "sha256": "2245ab66b02ee6002681b136f68c1e8dc052b2542b22d443fdc93fd64b15197b",
+      "size_bytes": 8513
+    },
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/base_env.py",
+      "site_packages_target": "ray/rllib/env/base_env.py",
+      "stage": "after_marllib_patch",
+      "path": "legacy_maexp/ray/rllib/env/base_env.py",
+      "sha256": "48d2ee2307440e528227010a829cbc1e297845985a311f61baa385f36c54ea37",
+      "size_bytes": 22555
+    },
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/sampler.py",
+      "site_packages_target": "ray/rllib/evaluation/sampler.py",
+      "stage": "after_marllib_patch",
+      "path": "legacy_maexp/ray/rllib/evaluation/sampler.py",
+      "sha256": "9441b69f5e410824f2ade5ce52d3fc38d948c35aedeff82c905b633cf23a6158",
+      "size_bytes": 51944
+    },
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/vision_transformer.py",
+      "site_packages_target": "timm/models/vision_transformer.py",
+      "stage": "after_marllib_patch",
+      "path": "legacy_maexp/timm/models/vision_transformer.py",
+      "sha256": "70aa2fe5ca7e0d5f14b56bc22ef49cd95fefd9b800faba74089f71c9757da79b",
+      "size_bytes": 21064
+    },
+    {
+      "source_kind": "legacy_maexp",
+      "source_path": "env_utils/Changed_file/helpers.py",
+      "site_packages_target": "timm/models/layers/helpers.py",
+      "stage": "after_marllib_patch",
+      "path": "legacy_maexp/timm/models/layers/helpers.py",
+      "sha256": "62eaca6c93ba913e2a2d3d86b133d8492ca69447f663595306f1bc531dcd68d3",
+      "size_bytes": 663
+    },
+    {
+      "source_kind": "installed_marllib_patch_source",
+      "source_path": "marllib/patch/rllib/execution/replay_buffer.py",
+      "site_packages_target": "ray/rllib/execution/replay_buffer.py",
+      "stage": "marllib_patch",
+      "path": "marllib_1_0_3/rllib/execution/replay_buffer.py",
+      "sha256": "e45c4ac2c0ec68c5e04d59d607c9304ab2c5f2a60e7d0620cf39ba01c48ac136",
+      "size_bytes": 23953
+    },
+    {
+      "source_kind": "installed_marllib_patch_source",
+      "source_path": "marllib/patch/rllib/execution/train_ops.py",
+      "site_packages_target": "ray/rllib/execution/train_ops.py",
+      "stage": "marllib_patch",
+      "path": "marllib_1_0_3/rllib/execution/train_ops.py",
+      "sha256": "bcfd1d73c9ed0c7626258c8e1cf0bbc434cb6faab62af3371f0834cd388f3143",
+      "size_bytes": 17856
+    },
+    {
+      "source_kind": "installed_marllib_patch_source",
+      "source_path": "marllib/patch/rllib/models/preprocessors.py",
+      "site_packages_target": "ray/rllib/models/preprocessors.py",
+      "stage": "marllib_patch",
+      "path": "marllib_1_0_3/rllib/models/preprocessors.py",
+      "sha256": "e12f91e70f62a8568e696bac97b46c7022119813f7b226d78d6699e946539ce7",
+      "size_bytes": 15153
+    },
+    {
+      "source_kind": "installed_marllib_patch_source",
+      "source_path": "marllib/patch/rllib/policy/rnn_sequencing.py",
+      "site_packages_target": "ray/rllib/policy/rnn_sequencing.py",
+      "stage": "marllib_patch",
+      "path": "marllib_1_0_3/rllib/policy/rnn_sequencing.py",
+      "sha256": "10e911af26bde3272fcd34ab5e085e70900e076a560f51ec1985f2d8f7bfeba6",
+      "size_bytes": 18728
+    },
+    {
+      "source_kind": "installed_marllib_patch_source",
+      "source_path": "marllib/patch/rllib/policy/torch_policy.py",
+      "site_packages_target": "ray/rllib/policy/torch_policy.py",
+      "stage": "marllib_patch",
+      "path": "marllib_1_0_3/rllib/policy/torch_policy.py",
+      "sha256": "4d3db87791ed16b7738f2d523c874bec717d9501316c42a0a0e461be63b378cc",
+      "size_bytes": 49976
+    },
+    {
+      "source_kind": "installed_marllib_patch_source",
+      "source_path": "marllib/patch/rllib/utils/exploration/ornstein_uhlenbeck_noise.py",
+      "site_packages_target": "ray/rllib/utils/exploration/ornstein_uhlenbeck_noise.py",
+      "stage": "marllib_patch",
+      "path": "marllib_1_0_3/rllib/utils/exploration/ornstein_uhlenbeck_noise.py",
+      "sha256": "8b377425642cd92ddd8f269ebfd775e3e4a051bb86dfc6eb716fcf71c53d2e12",
+      "size_bytes": 11389
+    }
+  ]
+}

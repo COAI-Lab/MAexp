@@ -1,6 +1,3 @@
-# maze / vit_crossatt: one reusable config; change checkpoint or evaluation window here.
-# Shared testset, seed, raycast_2d/map_points, dynamics, DWA across policies. Planning period: 15; learned period: 20.
-# Reference: original yaml/maze_ft.yaml and env_v8_ft.add_ft_config.
 schema_version: 1
 experiment:
   mode: evaluate
@@ -9,7 +6,8 @@ experiment:
   output_dir: ../../../runs/evaluation/maze/vit_crossatt
 environment:
   scene: maze
-  map_root: ../../../../map
+  map_split: unseen
+  map_root: ../../../map
   map_name: map70
   map_resolution: 1.0
   dt: 0.1
@@ -45,7 +43,7 @@ agents:
 policy:
   name: vit_crossatt
   model:
-    checkpoint: ../../../runs/vda2c_maze_marllib_legacy_dwa_20261105T045911758526Z/vda2c_vit_crossatt_maze/VDA2CTrainer_maexp_next_maze_c7b99_00000_0_2026-11-05_13-00-12/checkpoint_009900/checkpoint-9900
+    checkpoint: ../../../runs/maze_ckpt/vda2c_vit_crossatt_maze/VDA2CTrainer_maexp_next_maze_c7b99_00000_0_2026-11-05_13-00-12/checkpoint_009900
     device: cpu
   preprocessor:
     name: vit_crossatt
@@ -91,7 +89,7 @@ visualization:
 global_planner:
   name: none
 evaluation:
-  testset: ../../../../testset/Final_testdata_mazes_test.pt
+  testset: ../../../testset/maze_unseen.npz
   map_names:
   - map70
   - map71

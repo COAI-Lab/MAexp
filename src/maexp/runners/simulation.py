@@ -140,7 +140,8 @@ def run_simulation(config, collection=None, evaluation=None):
     if collection is not None and evaluation is not None:
         raise ValueError('collection and evaluation are mutually exclusive')
     settings = config["environment"]
-    map_data = PointCloudMap.load(settings["map_root"], settings["scene"], settings["map_name"], settings["map_resolution"])
+    map_data = PointCloudMap.load(settings["map_root"], settings["scene"], settings["map_name"], settings["map_resolution"],
+                                  split=settings.get('map_split'))
     environment = ExplorationEnv(map_data, config)
     if config['runtime']['simulation_device'] == 'cuda':
         print('Environment CUDA: {} | raycast + point-cloud visibility + collisions | planners: CPU'.format(

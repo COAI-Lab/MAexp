@@ -1,0 +1,111 @@
+# random / voronoi: one reusable config; change checkpoint or evaluation window here.
+# Shared testset, seed, raycast_2d/map_points, dynamics and DWA; all policies period15; max_speed8.
+# Reference: original yaml/random_ft.yaml and env_v8_ft.add_ft_config.
+schema_version: 1
+experiment:
+  name: random_voronoi
+  seed: 4
+  output_dir: ../../../runs/evaluation/random/voronoi
+  mode: evaluate
+environment:
+  scene: random
+  map_split: unseen
+  map_root: ../../../map
+  map_name: map71
+  map_resolution: 1.0
+  dt: 0.1
+  max_steps: 900
+  collision_threshold: 0.75
+  use_all_points_collision: false
+  communication_range: 8000.0
+  termination_coverage: 0.95
+  reward:
+    new_area_weight: 0.3
+    overlap_weight: 0.01
+    time_weight: 1.0
+    normalization_area: 60.0
+    completion_bonus: 100.0
+    failure_penalty: 200.0
+agents:
+  count: 3
+  model: vehicle
+  initial_states: null
+  length: 1.5
+  width: 1.0
+  wheelbase: 1.0
+  geometry_resolution: 5
+  max_speed: 8.0
+  max_acceleration: 2.0
+  max_steering_angle: 1.0471975511965976
+  lidar_range: 12.0
+  occlusion_cosine: 0.989
+  sensor:
+    name: raycast_2d
+    num_beams: 360
+    free_space: map_points
+policy:
+  name: voronoi
+  preprocessor:
+    name: pointcloud_grid
+    origin:
+    - 0.0
+    - 0.0
+    shape:
+    - 125
+    - 125
+    resolution: 1.0
+    sharing: connected
+  params:
+    async_replan: false
+    replan_interval: 15
+    reached_radius: 1.5
+    clear_radius: 3.0
+    cluster_radius: 3.0
+    utility_radius: 10.0
+    random_goal: true
+    min_cluster_size: 5
+local_planner:
+  name: dwa
+  params:
+    acceleration_samples: 3
+    steering_samples: 25
+    prediction_steps: 3
+    multi_para: 3.0
+    obstacle_weight: 100.0
+global_planner:
+  name: none
+runtime:
+  simulation_device: cuda
+visualization:
+  enabled: false
+  backend: matplotlib
+  view: global
+  save_on_reset: false
+  save_every_n_steps: 1
+  show_ground_truth: false
+  show_trajectories: true
+  show_goals: true
+  width: 9.0
+  height: 8.0
+  dpi: 120
+  video:
+    enabled: false
+    fps: 10.0
+    ffmpeg: ffmpeg
+    open_on_finish: never
+evaluation:
+  testset: ../../../testset/random_unseen.npz
+  map_names:
+  - map71
+  - map72
+  - map73
+  - map74
+  - map75
+  - map76
+  - map77
+  - map78
+  - map79
+  - map80
+  start_index: 0
+  max_episodes: null
+  save_step_logs: false

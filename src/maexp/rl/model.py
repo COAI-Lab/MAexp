@@ -25,7 +25,11 @@ class MARLViTModel(TorchModelV2,nn.Module):
             worker=get_global_worker()
             if worker is None:raise ValueError('GPU allocation audit requires a Ray rollout worker')
             record_gpu_assignment(c['gpu_assignment_dir'],worker.worker_index,ray.get_gpu_ids(),
-                                  os.environ.get('CUDA_VISIBLE_DEVICES',''))
+                                  os.environ.get('CUDA_VISIBLE_DEVICES',''),
+                                  node_id=ray.get_runtime_context().node_id.hex()
+                                  if c.get('gpu_assignment_learner_gpus',1)>1 else None,
+                                  learner_gpus=c.get('gpu_assignment_learner_gpus',1),
+                                  num_workers=c.get('gpu_assignment_num_workers',4))
         self.actor=ViTCrossAttModel(c['region_threshold'])
         self.critic_blocks=nn.ModuleList([Block() for _ in range(4)])
         self.critic_norm=nn.LayerNorm(128)
@@ -91,7 +95,9 @@ class MARLViTModel(TorchModelV2,nn.Module):
         return self.mixer(all_agents_vf.reshape(-1,1,3),features).reshape(-1)
 
     def export_native_actor(self,path):
-        metadata=actor_metadata(self.actor,dict(fit_map=self.custom_config['fit_map'],training_scene='maze',training_scenes=['maze']))
+        scenes=self.custom_config.get('training_scenes',['maze'])
+        metadata=actor_metadata(self.actor,dict(fit_map=self.custom_config['fit_map'],
+            training_scene=scenes[0] if len(scenes)==1 else 'mixed',training_scenes=scenes))
         metadata['training_algorithm']='vda2c'
         atomic_torch_save(path,dict(format='maexp_actor_v1',metadata=metadata,
             actor={k:v.detach().cpu() for k,v in self.actor.state_dict().items()}))

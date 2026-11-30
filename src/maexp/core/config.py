@@ -40,7 +40,7 @@ DEFAULTS = {
     "schema_version": 1,
     "experiment": {"mode": "simulate", "name": "maze_debug", "seed": 4, "output_dir": "../runs/maze_debug"},
     "environment": {
-        "scene": "maze", "map_root": None, "map_name": None, "map_resolution": 1.0,
+        "scene": "maze", "map_root": None, "map_split": None, "map_name": None, "map_resolution": 1.0,
         "dt": 0.1, "max_steps": 60, "collision_threshold": 0.75,
         "use_all_points_collision": False, "communication_range": 800.0, "termination_coverage": 0.95,
         "reward": {"new_area_weight": 0.3, "overlap_weight": 0.01, "time_weight": 1.0,
@@ -95,13 +95,15 @@ LEARNED_DEFAULTS = {
 DWA_DEFAULTS = {
     'name': 'dwa',
     'params': {'acceleration_samples': 3, 'steering_samples': 25, 'prediction_steps': 3,
-               'multi_para': 4., 'obstacle_weight': 100.},
+               'multi_para': 4., 'obstacle_weight': 100., 'recovery_speed': 0.,
+               'recovery_distance': 2.},
 }
 
 ASTAR_DEFAULTS = {
     'name': 'astar',
     'params': {'allow_unknown': True, 'replan_interval': 20, 'lookahead_distance': 5.,
-               'obstacle_inflation_radius': None},
+               'obstacle_inflation_radius': None, 'no_progress_steps': 0,
+               'progress_min_distance': 2., 'allow_start_escape': False},
 }
 
 EVALUATION_DEFAULTS = {'testset': None, 'map_names': [], 'start_index': 0, 'max_episodes': None,
@@ -200,8 +202,10 @@ def _validate(config):
             _number(evaluation['max_episodes'], 'evaluation.max_episodes', integer=True)
         if type(evaluation['save_step_logs']) is not bool:
             raise ConfigError('evaluation.save_step_logs must be a boolean')
-    if config['environment']['scene'] not in ('maze', 'random', 'random2', 'random3', 'indoor', 'outdoor'):
-        raise ConfigError('environment.scene supports maze, random, random2, random3, indoor, outdoor')
+    if config['environment']['scene'] not in ('maze', 'random', 'random2', 'random3', 'indoor', 'outdoor', 'dungeon', 'room'):
+        raise ConfigError('environment.scene supports maze, random, random2, random3, indoor, outdoor, dungeon, room')
+    if config['environment']['map_split'] not in (None, 'seen', 'unseen', 'train', 'test'):
+        raise ConfigError('environment.map_split supports null, seen or unseen (legacy train/test aliases)')
     selections = [("agents", "model", "vehicle"),
                   ("visualization", "backend", "matplotlib"),
                   ("visualization", "view", "global")]
@@ -249,8 +253,12 @@ def _validate(config):
         params = config['global_planner']['params']
         if type(params['allow_unknown']) is not bool:
             raise ConfigError('global_planner.params.allow_unknown must be a boolean')
+        if type(params['allow_start_escape']) is not bool:
+            raise ConfigError('global_planner.params.allow_start_escape must be a boolean')
         _number(params['replan_interval'], 'global_planner.params.replan_interval', integer=True)
         _number(params['lookahead_distance'], 'global_planner.params.lookahead_distance')
+        _number(params['no_progress_steps'], 'global_planner.params.no_progress_steps', integer=True, allow_zero=True)
+        _number(params['progress_min_distance'], 'global_planner.params.progress_min_distance')
         resolution = (config['environment']['map_resolution'] if pair[0] == 'vit_crossatt'
                       else config['policy']['preprocessor']['resolution'])
         _number(resolution, 'policy.preprocessor.resolution')
@@ -376,6 +384,14 @@ def _validate(config):
         _number(params['prediction_steps'], 'local_planner.params.prediction_steps', integer=True)
         _number(params['multi_para'], 'local_planner.params.multi_para')
         _number(params['obstacle_weight'], 'local_planner.params.obstacle_weight', allow_zero=True)
+        _number(params['recovery_speed'], 'local_planner.params.recovery_speed', allow_zero=True)
+        _number(params['recovery_distance'], 'local_planner.params.recovery_distance')
+        if params['recovery_speed'] > config['agents']['max_speed']:
+            raise ConfigError('local_planner.params.recovery_speed must not exceed agents.max_speed')
+        minimum_recovery_speed = (2 * config['agents']['max_acceleration'] * config['environment']['dt']
+                                  / (params['acceleration_samples'] - 1))
+        if 0 < params['recovery_speed'] < minimum_recovery_speed - 1.e-6:
+            raise ConfigError('local_planner.params.recovery_speed is below the acceleration grid speed increment')
 
 
 def load_config(path):
@@ -385,6 +401,12 @@ def load_config(path):
         supplied = yaml.load(original, Loader=_UniqueLoader)
     except (OSError, yaml.YAMLError) as error:
         raise ConfigError(str(error)) from error
+    return resolve_config(supplied, source, original)
+
+
+def resolve_config(supplied, source, original=""):
+    """Validate a parsed config, resolving resources relative to its owner YAML."""
+    source = Path(source).resolve()
     if isinstance(supplied, dict) and supplied.get("experiment", {}).get("mode") == "train":
         from maexp.rl.config import resolve_rl_config
         try:
@@ -413,17 +435,21 @@ def load_config(path):
     if config['experiment']['mode'] == 'evaluate':
         value = Path(config['evaluation']['testset']).expanduser()
         testset = (source.parent / value).resolve()
-        if not testset.is_file() or testset.suffix.lower() not in ('.pt', '.npz'):
-            raise ConfigError('evaluation.testset must be an existing .pt or .npz file: ' + str(testset))
+        if not testset.is_file() or testset.suffix.lower() != '.npz':
+            raise ConfigError('evaluation.testset must be an existing .npz file: ' + str(testset))
         config['evaluation']['testset'] = str(testset)
-    directory = Path(config["environment"]["map_root"]) / config["environment"]["scene"]
+    from maexp.envs.maps import MapError, map_files
     if 'collection' in config:
         names = config['collection']['map_names']
     else:
         names = config['evaluation']['map_names'] if config['experiment']['mode'] == 'evaluate' else [config['environment']['map_name']]
     for name in names:
-        for part in ["freespace", "obstacles", "boundary"]:
-            asset = directory / (name + "_" + part + ".npy")
+        try:
+            assets = map_files(config['environment']['map_root'], config['environment']['scene'],
+                               name, config['environment']['map_split'])
+        except MapError as error:
+            raise ConfigError(str(error)) from error
+        for asset in assets:
             if not asset.is_file():
                 raise ConfigError("Missing map resource: " + str(asset))
     return ExperimentConfig(config, source, original)

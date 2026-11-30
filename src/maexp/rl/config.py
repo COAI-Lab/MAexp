@@ -57,14 +57,24 @@ def resolve_rl_config(supplied,source):
         if options[key]:options[key]=path(options[key])
     options['train_batch_size']=options['batch_episode']*options['global_steps']
     base=supplied['environment_config']
+    if isinstance(base,list):
+        from maexp.rl.scenes import resolve_scenes
+        scenes=resolve_scenes(base,source,options,exp['seed'])
+        limit=max(math.ceil(x['config']['environment']['max_steps']/x['local_steps']) for x in scenes)
+        if 'global_steps' in raw and options['global_steps']!=limit:
+            raise ValueError('rl.global_steps must match the maximum scene decision horizon: '+str(limit))
+        options['global_steps']=limit
+        options['train_batch_size']=options['batch_episode']*options['global_steps']
+        return dict(schema_version=1,experiment=exp,environment_config=scenes[0]['config'],
+                    environment_configs=scenes,rl=options,source_config=str(source))
     if isinstance(base,str):
         environment=deepcopy(dict(load_config(path(base))))
     else:
         raise ValueError('environment_config must name a simulation YAML file')
     if environment['agents']['count']!=3:raise ValueError('The ViT adapter requires three agents')
-    if environment['environment']['scene']!='maze':raise ValueError('Initial RL integration supports Maze')
-    if environment['local_planner']['name'] != 'dwa' or environment['global_planner']['name']!='none':
-        raise ValueError('RL currently requires DWA without a global planner')
+    if environment['environment']['scene'] not in ('maze','random','random3','room','dungeon'):raise ValueError('Unsupported RL scene')
+    if environment['local_planner']['name'] != 'dwa':
+        raise ValueError('RL requires DWA')
     environment.pop('collection',None);environment.pop('evaluation',None)
     environment['environment']['max_steps']=options['local_steps']*options['global_steps']
     environment['runtime']['simulation_device']=options['simulation_device']

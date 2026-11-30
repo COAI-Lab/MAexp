@@ -1,5 +1,3 @@
-# outdoor / voronoi: one reusable config; change checkpoint or evaluation window here.
-# Retained single-map comparison; all policies in this scene share environment/navigation settings.
 agents:
   count: 3
   geometry_resolution: 5
@@ -23,7 +21,7 @@ environment:
   dt: 0.1
   map_name: Boston_2_map
   map_resolution: 1.5
-  map_root: ../../../../map
+  map_root: ../../../map
   max_steps: 5000
   reward:
     completion_bonus: 100.0
@@ -33,10 +31,11 @@ environment:
     overlap_weight: 0.01
     time_weight: 1.0
   scene: outdoor
+  map_split: unseen
   termination_coverage: 1.0
   use_all_points_collision: false
 experiment:
-  mode: simulate
+  mode: evaluate
   name: outdoor_voronoi
   output_dir: ../../../runs/evaluation/outdoor/voronoi
   seed: 4
@@ -69,12 +68,12 @@ policy:
   preprocessor:
     name: pointcloud_grid
     origin:
-    - -0.75
-    - -0.75
+    - -3.75
+    - -3.75
     resolution: 1.5
     shape:
-    - 193
-    - 193
+    - 367
+    - 306
     sharing: connected
 runtime:
   simulation_device: cpu
@@ -96,3 +95,43 @@ visualization:
     open_on_finish: never
   view: global
   width: 8.0
+evaluation:
+  testset: ../../../testset/outdoor_unseen.npz
+  map_names:
+  - Austin_0_map
+  - Austin_1_map
+  - Austin_2_map
+  - Austin_3_map
+  - Boston_0_map
+  - Boston_1_map
+  - Boston_2_map
+  - Boston_3_map
+  - FortWorth_0_map
+  - FortWorth_1_map
+  - FortWorth_2_map
+  - FortWorth_3_map
+  - Indianapolis_0_map
+  - Indianapolis_1_map
+  - Indianapolis_2_map
+  - Indianapolis_3_map
+  - OCCC_points_0_map
+  - OCCC_points_1_map
+  - OCCC_points_2_map
+  - OCCC_points_3_map
+  - RA_points_0_map
+  - RA_points_1_map
+  - RA_points_2_map
+  - RA_points_3_map
+  - RA_points_map
+  - USC_points_0_map
+  - USC_points_1_map
+  - USC_points_2_map
+  - USC_points_3_map
+  - WMSC_points_0_map
+  - WMSC_points_1_map
+  - WMSC_points_2_map
+  - WMSC_points_3_map
+  - WMSC_points_map
+  start_index: 0
+  max_episodes: null
+  save_step_logs: false

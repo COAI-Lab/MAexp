@@ -1,37 +1,144 @@
-# Native MARLlib fit with the verified original env_v8 DWA.
-schema_version: 1
+# Self-contained RL preset: 2 GPUs (1 learner + 4 workers sharing 1 GPU).
+environment_config:
+- config:
+    schema_version: 1
+    experiment:
+      mode: simulate
+      name: maze_env
+      seed: 4
+      output_dir: ../../runs/maze_env
+    environment:
+      scene: maze
+      map_split: seen
+      map_root: ../../map
+      map_name: map0
+      map_resolution: 1.0
+      dt: 0.1
+      max_steps: 600
+      collision_threshold: 0.75
+      use_all_points_collision: false
+      communication_range: 8000.0
+      termination_coverage: 0.95
+      reward:
+        new_area_weight: 0.3
+        overlap_weight: 0.01
+        time_weight: 1.0
+        normalization_area: 60.0
+        completion_bonus: 100.0
+        failure_penalty: 200.0
+    agents:
+      count: 3
+      model: vehicle
+      initial_states: null
+      length: 1.5
+      width: 1.0
+      wheelbase: 1.0
+      geometry_resolution: 5
+      max_speed: 8.0
+      max_acceleration: 2.0
+      max_steering_angle: 1.0471975511965976
+      lidar_range: 10.0
+      occlusion_cosine: 0.989
+      sensor:
+        name: raycast_2d
+        num_beams: 360
+        free_space: map_points
+    policy:
+      name: voronoi
+      preprocessor:
+        name: pointcloud_grid
+        origin:
+        - 0.0
+        - 0.0
+        shape:
+        - 125
+        - 125
+        resolution: 1.0
+        sharing: connected
+      params:
+        async_replan: false
+        replan_interval: 15
+        reached_radius: 1.5
+        clear_radius: 3.0
+        cluster_radius: 15.0
+        utility_radius: 10.0
+        random_goal: true
+        min_cluster_size: 5
+    local_planner:
+      name: dwa
+      params:
+        acceleration_samples: 3
+        steering_samples: 25
+        prediction_steps: 3
+        multi_para: 4.0
+        obstacle_weight: 100.0
+    runtime:
+      simulation_device: cuda
+    visualization:
+      enabled: false
+      backend: matplotlib
+      view: global
+      save_on_reset: false
+      save_every_n_steps: 1
+      show_ground_truth: false
+      show_trajectories: true
+      show_goals: true
+      width: 9.0
+      height: 8.0
+      dpi: 120
+      video:
+        enabled: false
+        fps: 10.0
+        ffmpeg: ffmpeg
+        open_on_finish: never
+    global_planner:
+      name: none
+  evaluation_map_split: unseen
+  weight: 1.0
+  map_names: all
+  evaluation_map_names:
+  - map70
+  - map71
+  - map72
+  - map73
+  - map74
+  - map75
+  - map76
+  - map77
+  - map78
+  - map79
 experiment:
   mode: train
   name: vda2c_maze
-  seed: 4
   output_dir: ../../runs/vda2c_maze
-environment_config: maze_env.yaml
+  seed: 4
 rl:
-  backend: marllib
   algorithm: vda2c
-  init_checkpoint: ../../runs/taskexp_maze_all_31686_8gpu/checkpoint_epoch_0040.pt
-  resume: null
-  num_gpus: 1
-  num_workers: 4
-  num_gpus_per_worker: 0.25
-  num_envs_per_worker: 1
-  num_cpus_per_worker: 1
-  simulation_device: cuda
-  local_steps: 20
-  global_steps: 30
+  backend: marllib
   batch_episode: 2
-  rollout_fragment_length: 20
-  lr: 0.0001
-  gamma: 0.99
-  gae_lambda: 1.0
-  vf_loss_coeff: 1.0
-  entropy_coeff: 0.001
-  grad_clip: 40.0
-  mixer_embedding: 256
-  fit_map: true
-  region_threshold: 125.0
-  total_env_steps: 10000000
-  max_iterations: 9999999
-  evaluation_interval: 50
-  evaluation_episodes: 10
   checkpoint_interval: 300
+  entropy_coeff: 0.001
+  evaluation_episodes: 10
+  evaluation_interval: 50
+  fit_map: true
+  gae_lambda: 1.0
+  gamma: 0.99
+  global_steps: 40
+  grad_clip: 40.0
+  init_checkpoint: ../../runs/taskexp_all_data_76686_16gpu/best_actor.pt
+  local_steps: 15
+  lr: 0.0001
+  max_iterations: 9999999
+  mixer_embedding: 256
+  num_cpus_per_worker: 1
+  num_envs_per_worker: 1
+  num_gpus: 1
+  num_gpus_per_worker: 0.25
+  num_workers: 4
+  region_threshold: 125.0
+  resume: null
+  rollout_fragment_length: 20
+  simulation_device: cuda
+  total_env_steps: 10000000
+  vf_loss_coeff: 1.0
+schema_version: 1

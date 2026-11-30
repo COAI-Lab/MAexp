@@ -1,14 +1,13 @@
-# indoor / voronoi: one reusable config; change checkpoint or evaluation window here.
-# Retained single-map comparison; all policies in this scene share environment/navigation settings.
 schema_version: 1
 experiment:
-  mode: simulate
+  mode: evaluate
   name: indoor_voronoi
   seed: 4
   output_dir: ../../../runs/evaluation/indoor/voronoi
 environment:
   scene: indoor
-  map_root: ../../../../map
+  map_split: unseen
+  map_root: ../../../map
   map_name: Hometown
   map_resolution: 0.1
   dt: 0.1
@@ -46,11 +45,11 @@ policy:
   preprocessor:
     name: pointcloud_grid
     origin:
-    - -0.05
-    - -0.05
+    - -0.25000000074505807
+    - -0.25000000074505807
     shape:
-    - 85
-    - 85
+    - 273
+    - 273
     resolution: 0.1
     sharing: connected
   params:
@@ -90,3 +89,81 @@ visualization:
     open_on_finish: never
 global_planner:
   name: none
+evaluation:
+  testset: ../../../testset/indoor_unseen.npz
+  map_names:
+  - Adrian
+  - Albertville
+  - Anaheim
+  - Andover
+  - Angiola
+  - Annawan
+  - Applewold
+  - Arkansaw
+  - Avonia
+  - Azusa
+  - Ballou
+  - Beach
+  - Bolton
+  - Bowlus
+  - Brevort
+  - Capistrano
+  - Colebrook
+  - Convoy
+  - Cooperstown
+  - Crandon
+  - Delton
+  - Dryville
+  - Dunmor
+  - Eagerville
+  - Goffs
+  - Hainesburg
+  - Hambleton
+  - Haxtun
+  - Hillsdale
+  - Hometown
+  - Hominy
+  - Kerrtown
+  - Maryhill
+  - Mesic
+  - Micanopy
+  - Mifflintown
+  - Mobridge
+  - Monson
+  - Mosinee
+  - Nemacolin
+  - Nicut
+  - Nimmons
+  - Nuevo
+  - Oyens
+  - Parole
+  - Pettigrew
+  - Placida
+  - Pleasant
+  - Quantico
+  - Rancocas
+  - Reyno
+  - Roane
+  - Roeville
+  - Rosser
+  - Roxboro
+  - Sanctuary
+  - Sasakwa
+  - Sawpit
+  - Seward
+  - Shelbiana
+  - Silas
+  - Sodaville
+  - Soldier
+  - Spencerville
+  - Spotswood
+  - Springhill
+  - Stanleyville
+  - Stilwell
+  - Stokes
+  - Sumas
+  - Superior
+  - Woonsocket
+  start_index: 0
+  max_episodes: null
+  save_step_logs: false
