@@ -4,6 +4,8 @@
 
 MAexp 2.0 is a simulation platform for **multi-agent exploration**: several robots work together to explore an unknown environment. Each robot observes its surroundings, chooses where to go next, and shares information with nearby teammates. The goal is to cover the environment efficiently.
 
+![MAexp 2.0 pipeline for multi-task pretraining, multi-agent reinforcement learning, evaluation, and real-world deployment](images/pipeline.jpg)
+
 The platform brings simulation, data collection, model training, and evaluation into one project. You can use it to:
 
 - **Compare exploration methods.** Run planning methods such as Voronoi, Artificial Potential Field (APF), and Rapidly-exploring Random Tree (RRT), or evaluate a trained model.
