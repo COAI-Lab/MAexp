@@ -12,8 +12,6 @@ docs/
 map/
 runs/
 tests/
-testset/*.py
-testset/*.json
 
 # Experiment outputs, datasets and model weights stay outside Git
 runs/
