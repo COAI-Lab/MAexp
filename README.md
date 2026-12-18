@@ -44,8 +44,8 @@ Use Linux x86_64 with Conda. GPU simulation requires an NVIDIA CUDA driver, the 
 **1. Clone the repository.**
 
 ```bash
-git clone https://github.com/DuangZhu/MAexp-platform-next.git
-cd MAexp-platform-next
+git clone https://github.com/COAI-Lab/MAexp.git
+cd MAexp
 ```
 
 **2. Create the environment.**
@@ -95,7 +95,7 @@ tar -xzf map.tar.gz
 The maps should be under `map/`, and the checkpoints under `checkpoints/`:
 
 ```text
-MAexp-platform-next/
+MAexp/
 ├── map/
 │   ├── maze/
 │   ├── random/
